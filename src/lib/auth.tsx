@@ -30,11 +30,15 @@ export type Profile = {
   role: Role;
   full_name: string | null;
   organization_name: string;
+  organization_type: string | null;
+  phone: string | null;
+  address: string | null;
   is_verified: boolean;
   points: number;
 };
 
-const PROFILE_COLUMNS = 'role, full_name, organization_name, is_verified, points';
+const PROFILE_COLUMNS =
+  'role, full_name, organization_name, organization_type, phone, address, is_verified, points';
 
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'no-profile';
 
@@ -141,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? 'no-profile'
             : 'loading';
 
-    return { status: 'signedOut', session: null, profile: null, signIn, signOut, refreshProfile };
+    return { status, session, profile, signIn, signOut, refreshProfile };
   }, [initialized, session, profile, profileMissing, signIn, signOut, refreshProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

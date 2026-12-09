@@ -61,8 +61,20 @@ export default function Landing() {
           <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Masuk</Text>
         </Pressable>
 
+        <Pressable
+          onPress={() => router.push('/register')}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.button,
+            styles.buttonOutline,
+            { borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+          ]}
+        >
+          <Text style={[styles.buttonLabel, { color: theme.text }]}>Daftar sebagai penyedia atau mitra</Text>
+        </Pressable>
+
         <Text style={[styles.hint, { color: theme.textSecondary }]}>
-          Belum punya akun? Daftar tersedia di situs web SisaBaik.
+          Pendaftaran gratis dan langsung dari aplikasi ini.
         </Text>
 
         <Text style={[styles.sectionTitle, { color: theme.text }]}>Langkah donasi</Text>
@@ -137,6 +149,10 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 16,
     fontWeight: '700',
+  },
+  buttonOutline: {
+    borderWidth: 1,
+    marginTop: -Spacing.two,
   },
   hint: {
     fontFamily,

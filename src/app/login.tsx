@@ -159,6 +159,25 @@ export default function Login() {
                 <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Masuk</Text>
               )}
             </Pressable>
+
+            <Pressable
+              onPress={() => router.push('/forgot-password')}
+              accessibilityRole="link"
+              style={styles.linkRow}
+            >
+              <Text style={[styles.link, { color: theme.text }]}>Lupa password?</Text>
+            </Pressable>
+
+            <Text style={[styles.footer, { color: theme.textSecondary }]}>
+              Belum punya akun?{' '}
+              <Text
+                accessibilityRole="link"
+                onPress={() => router.push('/register')}
+                style={[styles.link, { color: theme.text }]}
+              >
+                Daftar
+              </Text>
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -251,5 +270,19 @@ const styles = StyleSheet.create({
     fontFamily,
     fontSize: 16,
     fontWeight: '700',
+  },
+  linkRow: {
+    alignSelf: 'center',
+    padding: Spacing.two,
+  },
+  link: {
+    fontFamily,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  footer: {
+    fontFamily,
+    fontSize: 14,
+    textAlign: 'center',
   },
 });
