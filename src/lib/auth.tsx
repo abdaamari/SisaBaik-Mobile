@@ -44,7 +44,12 @@ type AuthContextValue = {
   profile: Profile | null;
   signIn: (email: string, password: string) => Promise<Role>;
   signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 };
+
+function fetchProfile(userId: string) {
+  return supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).single();
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -85,11 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
-    supabase
-      .from('profiles')
-      .select(PROFILE_COLUMNS)
-      .eq('id', userId)
-      .single()
+    fetchProfile(userId)
       .then(({ data, error }) => {
         if (!active) return;
         setProfile(data as Profile | null);
@@ -109,11 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (error) throw error;
 
-    const { data: nextProfile, error: profileError } = await supabase
-      .from('profiles')
-      .select(PROFILE_COLUMNS)
-      .eq('id', data.user.id)
-      .single();
+    const { data: nextProfile, error: profileError } = await fetchProfile(data.user.id);
 
     if (profileError || !nextProfile) {
       await supabase.auth.signOut();
@@ -127,6 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    if (!userId) return;
+    const { data } = await fetchProfile(userId);
+    if (data) setProfile(data as Profile);
+  }, [userId]);
+
   const value = useMemo<AuthContextValue>(() => {
     const status: Status = !initialized
       ? 'loading'
@@ -138,8 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? 'no-profile'
             : 'loading';
 
-    return { status, session, profile, signIn, signOut };
-  }, [initialized, session, profile, profileMissing, signIn, signOut]);
+    return { status, session, profile, signIn, signOut, refreshProfile };
+  }, [initialized, session, profile, profileMissing, signIn, signOut, refreshProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

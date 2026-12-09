@@ -21,6 +21,12 @@ export const Colors = {
     destructive: '#C22F17',
     destructiveSoft: '#FDE4DE',
     destructiveInk: '#B32A14',
+    soon: '#F2B01E',
+    soonSoft: '#FDF0CF',
+    soonInk: '#7A4F00',
+    urgent: '#D4351C',
+    urgentSoft: '#FDE4DE',
+    urgentInk: '#B32A14',
   },
   dark: {
     text: '#DFF9FB',
@@ -36,6 +42,12 @@ export const Colors = {
     destructive: '#FF7A62',
     destructiveSoft: '#3D1812',
     destructiveInk: '#FF9A86',
+    soon: '#F5B93A',
+    soonSoft: '#3A2D0C',
+    soonInk: '#F5C96A',
+    urgent: '#FF6B50',
+    urgentSoft: '#3D1812',
+    urgentInk: '#FF9A86',
   },
 } as const;
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,16 +9,18 @@ export function Screen({
   title,
   description,
   children,
+  refreshControl,
 }: {
   title: string;
   description?: string;
   children?: ReactNode;
+  refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'];
 }) {
   const theme = useTheme();
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={refreshControl}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
           {description ? (
