@@ -30,6 +30,7 @@ export default function PartnerLayout() {
         <Tabs.Screen name="index" options={{ title: 'Beranda', tabBarIcon: icon('home-outline', 'Beranda') }} />
         <Tabs.Screen name="donations" options={{ title: 'Donasi', tabBarIcon: icon('basket-outline', 'Donasi tersedia') }} />
         <Tabs.Screen name="orders" options={{ title: 'Pesanan', tabBarIcon: icon('bag-handle-outline', 'Pesanan saya') }} />
+        <Tabs.Screen name="messages" options={{ title: 'Pesan', tabBarIcon: icon('chatbubble-outline', 'Pesan') }} />
         <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarIcon: icon('person-outline', 'Profil') }} />
       </Tabs>
     </RoleGuard>

@@ -1,5 +1,5 @@
-import { Placeholder } from '@/components/placeholder';
+import { ChatInbox } from '@/components/chat-inbox';
 
 export default function ProviderMessages() {
-  return <Placeholder title="Pesan" note="Percakapan dengan mitra akan tampil di sini." />;
+  return <ChatInbox role="provider" />;
 }

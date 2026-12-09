@@ -31,6 +31,7 @@ export default function AdminLayout() {
         <Tabs.Screen name="users" options={{ title: 'Pengguna', tabBarIcon: icon('people-outline', 'Pengguna') }} />
         <Tabs.Screen name="donations" options={{ title: 'Donasi', tabBarIcon: icon('basket-outline', 'Donasi') }} />
         <Tabs.Screen name="orders" options={{ title: 'Pesanan', tabBarIcon: icon('bag-handle-outline', 'Pesanan') }} />
+        <Tabs.Screen name="messages" options={{ title: 'Pesan', tabBarIcon: icon('chatbubble-outline', 'Pesan') }} />
         <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarIcon: icon('person-outline', 'Profil') }} />
       </Tabs>
     </RoleGuard>
