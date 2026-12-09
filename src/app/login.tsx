@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -13,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Spacing } from '@/constants/theme';
+import { fontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
 
@@ -68,67 +69,88 @@ export default function Login() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.brand}>
+            <View style={[styles.mark, { backgroundColor: theme.primary }]}>
+              <Ionicons name="leaf" size={22} color={theme.primaryForeground} />
+            </View>
+            <Text style={[styles.wordmark, { color: theme.text }]}>SisaBaik</Text>
+          </View>
+
           <View style={styles.header}>
-            <Text style={[styles.brand, { color: theme.text }]}>SisaBaik</Text>
-            <Text style={[styles.tagline, { color: theme.textSecondary }]}>
-              Selamat datang kembali. Masuk untuk melanjutkan mengelola donasi makanan.
+            <Text style={[styles.title, { color: theme.text }]}>Selamat datang kembali</Text>
+            <Text style={[styles.description, { color: theme.textSecondary }]}>
+              Masuk untuk melanjutkan mengelola donasi makanan Anda.
             </Text>
           </View>
 
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: theme.text }]}>Email</Text>
-            <TextInput
-              value={email}
-              onChangeText={setEmail}
-              placeholder="nama@contoh.com"
-              accessibilityLabel="Email"
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="emailAddress"
-              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-            />
+          <View style={styles.form}>
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: theme.text }]}>Email</Text>
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="nama@contoh.com"
+                placeholderTextColor={theme.textSecondary}
+                accessibilityLabel="Email"
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                style={[
+                  styles.input,
+                  { color: theme.text, backgroundColor: theme.card, borderColor: theme.input },
+                ]}
+              />
+            </View>
+
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: theme.text }]}>Password</Text>
+              <TextInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Masukkan password"
+                placeholderTextColor={theme.textSecondary}
+                accessibilityLabel="Password"
+                autoCapitalize="none"
+                autoComplete="current-password"
+                secureTextEntry
+                textContentType="password"
+                style={[
+                  styles.input,
+                  { color: theme.text, backgroundColor: theme.card, borderColor: theme.input },
+                ]}
+              />
+            </View>
+
+            {error ? (
+              <Text
+                accessibilityRole="alert"
+                style={[styles.error, { color: theme.destructiveInk, backgroundColor: theme.destructiveSoft }]}
+              >
+                {error}
+              </Text>
+            ) : null}
+
+            <Pressable
+              onPress={handleSubmit}
+              disabled={disabled}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.button,
+                {
+                  backgroundColor: theme.primary,
+                  opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
+                },
+              ]}
+            >
+              {submitting ? (
+                <ActivityIndicator color={theme.primaryForeground} />
+              ) : (
+                <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Masuk</Text>
+              )}
+            </Pressable>
           </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: theme.text }]}>Password</Text>
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Masukkan password"
-              accessibilityLabel="Password"
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              autoComplete="current-password"
-              secureTextEntry
-              textContentType="password"
-              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-            />
-          </View>
-
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-
-          <Pressable
-            onPress={handleSubmit}
-            disabled={disabled}
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: theme.text, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator color={theme.background} />
-            ) : (
-              <Text style={[styles.buttonLabel, { color: theme.background }]}>Masuk</Text>
-            )}
-          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -145,43 +167,74 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
     gap: Spacing.three,
   },
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  mark: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordmark: {
+    fontFamily,
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
   header: {
     gap: Spacing.two,
-    marginBottom: Spacing.three,
+    marginTop: Spacing.two,
   },
-  brand: {
-    fontSize: 36,
+  title: {
+    fontFamily,
+    fontSize: 32,
+    lineHeight: 38,
     fontWeight: '800',
+    letterSpacing: -0.6,
   },
-  tagline: {
-    fontSize: 15,
-    lineHeight: 22,
+  description: {
+    fontFamily,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  form: {
+    gap: Spacing.three,
+    marginTop: Spacing.four,
   },
   field: {
     gap: Spacing.two,
   },
   label: {
+    fontFamily,
     fontSize: 14,
     fontWeight: '600',
   },
   input: {
+    fontFamily,
+    borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.three,
     fontSize: 16,
   },
   error: {
-    color: '#D92D20',
+    fontFamily,
+    borderRadius: 12,
+    padding: Spacing.three,
     fontSize: 14,
     lineHeight: 20,
   },
   button: {
-    borderRadius: 12,
+    borderRadius: 999,
     paddingVertical: Spacing.three,
     alignItems: 'center',
-    marginTop: Spacing.two,
   },
   buttonLabel: {
+    fontFamily,
     fontSize: 16,
     fontWeight: '700',
   },

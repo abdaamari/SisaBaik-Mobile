@@ -1,14 +1,19 @@
 import { Text } from 'react-native';
 
+import { fontFamily } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { Screen } from './screen';
+import { Card, Screen } from './screen';
 
 export function Placeholder({ title, note }: { title: string; note: string }) {
   const theme = useTheme();
 
   return (
     <Screen title={title}>
-      <Text style={{ color: theme.textSecondary, fontSize: 15, lineHeight: 22 }}>{note}</Text>
+      <Card>
+        <Text style={{ fontFamily, color: theme.textSecondary, fontSize: 16, lineHeight: 24 }}>
+          {note}
+        </Text>
+      </Card>
     </Screen>
   );
 }

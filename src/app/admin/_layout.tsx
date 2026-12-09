@@ -3,8 +3,9 @@ import type { ColorValue } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { RoleGuard } from '@/components/role-guard';
+import { fontFamily } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
-const ACTIVE = '#208AEF';
 
 const icon =
   (name: keyof typeof Ionicons.glyphMap, label: string) =>
@@ -13,9 +14,19 @@ const icon =
   );
 
 export default function AdminLayout() {
+  const theme = useTheme();
+
   return (
     <RoleGuard role="admin">
-      <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: ACTIVE }}>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: theme.primary,
+          tabBarInactiveTintColor: theme.textSecondary,
+          tabBarStyle: { backgroundColor: theme.card, borderTopColor: theme.border },
+          tabBarLabelStyle: { fontFamily, fontSize: 11, fontWeight: '600' },
+        }}
+      >
         <Tabs.Screen name="index" options={{ title: 'Beranda', tabBarIcon: icon('home-outline', 'Beranda') }} />
         <Tabs.Screen name="users" options={{ title: 'Pengguna', tabBarIcon: icon('people-outline', 'Pengguna') }} />
         <Tabs.Screen name="donations" options={{ title: 'Donasi', tabBarIcon: icon('basket-outline', 'Donasi') }} />

@@ -1,6 +1,6 @@
 import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 
-import { Spacing } from '@/constants/theme';
+import { fontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_LABEL, useAuth } from '@/lib/auth';
 import { Card, InfoRow, Screen } from './screen';
@@ -27,7 +27,10 @@ export function ProfileScreen() {
         <InfoRow label="Email" value={session?.user.email ?? '-'} />
         {profile.role === 'provider' ? <InfoRow label="Poin" value={`${profile.points} poin`} /> : null}
         {profile.role === 'partner' ? (
-          <InfoRow label="Status mitra" value={profile.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi'} />
+          <InfoRow
+            label="Status mitra"
+            value={profile.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi'}
+          />
         ) : null}
       </Card>
 
@@ -36,10 +39,10 @@ export function ProfileScreen() {
         accessibilityRole="button"
         style={({ pressed }) => [
           styles.button,
-          { borderColor: theme.backgroundSelected, opacity: pressed ? 0.7 : 1 },
+          { backgroundColor: theme.destructiveSoft, opacity: pressed ? 0.7 : 1 },
         ]}
       >
-        <Text style={styles.buttonLabel}>Keluar</Text>
+        <Text style={[styles.buttonLabel, { color: theme.destructiveInk }]}>Keluar</Text>
       </Pressable>
     </Screen>
   );
@@ -47,13 +50,12 @@ export function ProfileScreen() {
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
     paddingVertical: Spacing.three,
     alignItems: 'center',
   },
   buttonLabel: {
-    color: '#D92D20',
+    fontFamily,
     fontSize: 16,
     fontWeight: '700',
   },

@@ -1,55 +1,82 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { fontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { Card, InfoRow, Screen } from './screen';
 import { ROLE_LABEL, useAuth } from '@/lib/auth';
-const NOTE = {
-  provider: 'Buat donasi, pantau klaim mitra, dan tukar poin langsung dari aplikasi.',
-  partner: 'Cari donasi tersedia dan kelola pesanan penyaluran dari aplikasi.',
-  admin: 'Kelola pengguna, donasi, pesanan, dan verifikasi mitra dari aplikasi.',
+
+const DESCRIPTION = {
+  provider: 'Ringkasan donasi dan poin Anda.',
+  partner: 'Ringkasan donasi dan pesanan Anda.',
+  admin: 'Ringkasan aktivitas SisaBaik.',
 } as const;
 
 export function Dashboard() {
   const theme = useTheme();
   const { profile, session } = useAuth();
 
-  if (!profile) {
-    return (
-      <View style={[styles.loading, { backgroundColor: theme.background }]}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
+  if (!profile) return null;
+
+  const stat =
+    profile.role === 'provider'
+      ? { label: 'Poin Anda', value: `${profile.points} poin` }
+      : profile.role === 'partner'
+        ? { label: 'Status mitra', value: profile.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi' }
+        : { label: 'Peran', value: 'Admin' };
 
   return (
-    <Screen
-      title={`Halo, ${profile.full_name ?? profile.organization_name}`}
-      description={ROLE_LABEL[profile.role]}
-    >
-      <Card>
-        <InfoRow label="Organisasi" value={profile.organization_name} />
-        {profile.role === 'provider' ? (
-          <InfoRow label="Poin" value={`${profile.points} poin`} />
-        ) : null}
-        {profile.role === 'partner' ? (
-          <InfoRow label="Status mitra" value={profile.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi'} />
-        ) : null}
-        <InfoRow label="Email" value={session?.user.email ?? '-'} />
-      </Card>
+    <Screen title="Beranda" description={DESCRIPTION[profile.role]}>
+      <View style={styles.stats}>
+        <Card style={styles.stat}>
+          <Text style={[styles.statLabel, { color: theme.textSecondary }]}>{stat.label}</Text>
+          <Text
+            style={[
+              styles.statValue,
+              { color: theme.text },
+              stat.value.length > 8 && styles.statValueLong,
+            ]}
+          >
+            {stat.value}
+          </Text>
+        </Card>
+        <Card style={styles.stat}>
+          <Text style={[styles.statLabel, { color: theme.textSecondary }]}>Organisasi</Text>
+          <Text style={[styles.statValue, { color: theme.text }]}>{profile.organization_name}</Text>
+        </Card>
+      </View>
 
-      <Text style={[styles.note, { color: theme.textSecondary }]}>{NOTE[profile.role]}</Text>
+      <Card>
+        <InfoRow label="Nama" value={profile.full_name ?? '-'} />
+        <InfoRow label="Email" value={session?.user.email ?? '-'} />
+        <InfoRow label="Role" value={ROLE_LABEL[profile.role]} />
+      </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  stats: {
+    flexDirection: 'row',
+    gap: 12,
   },
-  note: {
-    fontSize: 15,
+  stat: {
+    flex: 1,
+    gap: Spacing.two,
+  },
+  statLabel: {
+    fontFamily,
+    fontSize: 13,
+  },
+  statValue: {
+    fontFamily,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  statValueLong: {
+    fontSize: 17,
     lineHeight: 22,
+    letterSpacing: 0,
   },
 });
