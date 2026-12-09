@@ -27,6 +27,13 @@ import {
 import { supabase } from '@/lib/supabase';
 
 const EXPIRY_PRESETS = [2, 4, 6, 12, 24];
+const STATUS_FILTERS: { value: DonationStatus | 'all'; label: string }[] = [
+  { value: 'all', label: 'Semua' },
+  { value: 'available', label: 'Tersedia' },
+  { value: 'claimed', label: 'Diklaim' },
+  { value: 'delivered', label: 'Disalurkan' },
+  { value: 'cancelled', label: 'Dibatalkan' },
+];
 
 const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor }> = {
   available: { bg: 'secondary', ink: 'text' },
@@ -46,6 +53,8 @@ export default function ProviderDonations() {
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<DonationStatus | 'all'>('all');
 
   const [foodName, setFoodName] = useState('');
   const [category, setCategory] = useState<string>(DONATION_CATEGORIES[0]);
@@ -157,6 +166,13 @@ export default function ProviderDonations() {
       setSubmitting(false);
     }
   };
+
+  const visibleDonations = donations.filter((donation) => {
+    const matchesStatus = statusFilter === 'all' || donation.status === statusFilter;
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || `${donation.food_name} ${donation.category} ${donation.pickup_address}`.toLowerCase().includes(term);
+    return matchesStatus && matchesSearch;
+  });
 
   return (
     <Screen
@@ -286,6 +302,31 @@ export default function ProviderDonations() {
         </Card>
       ) : null}
 
+      {!loading && donations.length > 0 ? (
+        <>
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Cari makanan atau alamat"
+            placeholderTextColor={theme.textSecondary}
+            accessibilityLabel="Cari donasi"
+            style={[styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.input }]}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <View style={styles.chips}>
+              {STATUS_FILTERS.map((option) => (
+                <Chip
+                  key={option.value}
+                  label={option.label}
+                  selected={statusFilter === option.value}
+                  onPress={() => setStatusFilter(option.value)}
+                />
+              ))}
+            </View>
+          </ScrollView>
+        </>
+      ) : null}
+
       {loading ? (
         <ActivityIndicator color={theme.primary} />
       ) : donations.length === 0 ? (
@@ -294,8 +335,12 @@ export default function ProviderDonations() {
             Belum ada donasi. Buat donasi pertama Anda dengan tombol di atas.
           </Text>
         </Card>
+      ) : visibleDonations.length === 0 ? (
+        <Card>
+          <Text style={[styles.empty, { color: theme.textSecondary }]}>Tidak ada donasi yang cocok.</Text>
+        </Card>
       ) : (
-        donations.map((donation) => {
+        visibleDonations.map((donation) => {
           const tone = STATUS_TONE[donation.status];
           const hours = Math.round(hoursUntilExpiry(donation.expiry_time));
           return (
