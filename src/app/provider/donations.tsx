@@ -45,6 +45,7 @@ export default function ProviderDonations() {
   const [refreshing, setRefreshing] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const [foodName, setFoodName] = useState('');
   const [category, setCategory] = useState<string>(DONATION_CATEGORIES[0]);
@@ -85,6 +86,28 @@ export default function ProviderDonations() {
     setRefreshing(true);
     await load();
     setRefreshing(false);
+  };
+
+  const confirmCancel = (donation: Donation) => {
+    Alert.alert('Batalkan donasi ini?', `"${donation.food_name}" tidak akan muncul lagi untuk mitra.`, [
+      { text: 'Kembali', style: 'cancel' },
+      { text: 'Batalkan donasi', style: 'destructive', onPress: () => cancelDonation(donation) },
+    ]);
+  };
+
+  const cancelDonation = async (donation: Donation) => {
+    setCancellingId(donation.id);
+    try {
+      const { data, error } = await supabase.rpc('cancel_donation', { p_donation_id: donation.id } as never);
+      if (error) throw error;
+      const result = data as { success?: boolean; error?: string } | null;
+      if (result && result.success === false) throw new Error(result.error || 'Gagal membatalkan donasi');
+      await load();
+    } catch (error) {
+      Alert.alert('Gagal membatalkan donasi', error instanceof Error ? error.message : 'Coba lagi.');
+    } finally {
+      setCancellingId(null);
+    }
   };
 
   const handleCreate = async () => {
@@ -299,6 +322,16 @@ export default function ProviderDonations() {
                   </Text>
                 ) : null}
               </View>
+              {donation.status === 'available' ? (
+                <Pressable
+                  onPress={() => confirmCancel(donation)}
+                  disabled={cancellingId === donation.id}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.cancelButton, { borderColor: theme.border, opacity: cancellingId === donation.id ? 0.5 : pressed ? 0.8 : 1 }]}
+                >
+                  {cancellingId === donation.id ? <ActivityIndicator color={theme.text} /> : <Text style={[styles.cancelLabel, { color: theme.urgentInk }]}>Batalkan donasi</Text>}
+                </Pressable>
+              ) : null}
             </Card>
           );
         })
@@ -427,6 +460,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     overflow: 'hidden',
+  },
+  cancelButton: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingVertical: Spacing.two,
+    alignItems: 'center',
+  },
+  cancelLabel: {
+    fontFamily,
+    fontSize: 14,
+    fontWeight: '700',
   },
   empty: {
     fontFamily,
