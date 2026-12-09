@@ -19,7 +19,6 @@ import { supabase } from '@/lib/supabase';
 
 type AvailableDonation = {
   id: string;
-  provider_id: string;
   food_name: string;
   category: string;
   quantity: number;
@@ -42,7 +41,7 @@ export default function PartnerDonations() {
     const { data, error } = await supabase
       .from('donations')
       .select(
-        'id, provider_id, food_name, category, quantity, unit, expiry_time, pickup_address, profiles!donations_provider_id_fkey(organization_name)',
+        'id, food_name, category, quantity, unit, expiry_time, pickup_address, profiles!donations_provider_id_fkey(organization_name)',
       )
       .eq('status', 'available')
       .gt('expiry_time', new Date().toISOString())
@@ -82,19 +81,6 @@ export default function PartnerDonations() {
       const result = data as { success: boolean; error?: string } | null;
       if (error) throw error;
       if (!result?.success) throw new Error(result?.error ?? 'Gagal mengklaim donasi');
-
-      // Sama seperti web: pemilik donasi diberi tahu bahwa donasinya diklaim.
-      try {
-        await supabase.from('notifications').insert({
-          user_id: donation.provider_id,
-          type: 'donation_claimed',
-          title: 'Donasi Anda diklaim',
-          message: `"${donation.food_name}" telah diklaim oleh mitra. Silakan hubungi mitra untuk penjemputan.`,
-          data: JSON.stringify({ donation_id: donation.id }),
-        });
-      } catch {
-        // Notifikasi gagal tidak boleh membatalkan klaim.
-      }
 
       Alert.alert('Donasi diklaim', 'Cek menu Pesanan saya untuk melihat statusnya.');
       await load();

@@ -120,28 +120,6 @@ export default function ProviderDonations() {
       });
       if (error) throw error;
 
-      // Sama seperti web: mitra terverifikasi dapat notifikasi donasi baru.
-      try {
-        const { data: partners } = await supabase
-          .from('profiles')
-          .select('id')
-          .eq('role', 'partner')
-          .eq('is_verified', true);
-        if (partners?.length) {
-          await supabase.from('notifications').insert(
-            partners.map((partner) => ({
-              user_id: partner.id,
-              type: 'new_donation',
-              title: 'Donasi baru tersedia',
-              message: `${foodName.trim()} (${category}) telah ditambahkan oleh penyedia.`,
-              data: JSON.stringify({ donation_type: 'new_donation' }),
-            })),
-          );
-        }
-      } catch {
-        // Notifikasi gagal tidak boleh membatalkan donasi.
-      }
-
       setFoodName('');
       setQuantity('');
       setPickupAddress('');
