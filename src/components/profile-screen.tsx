@@ -1,0 +1,60 @@
+import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { ROLE_LABEL, useAuth } from '@/lib/auth';
+import { Card, InfoRow, Screen } from './screen';
+
+export function ProfileScreen() {
+  const theme = useTheme();
+  const { profile, session, signOut } = useAuth();
+
+  if (!profile) return null;
+
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+    } catch {
+      Alert.alert('Gagal keluar', 'Tidak bisa keluar dari akun. Coba lagi.');
+    }
+  };
+
+  return (
+    <Screen title="Profil saya" description={ROLE_LABEL[profile.role]}>
+      <Card>
+        <InfoRow label="Nama" value={profile.full_name ?? '-'} />
+        <InfoRow label="Organisasi" value={profile.organization_name} />
+        <InfoRow label="Email" value={session?.user.email ?? '-'} />
+        {profile.role === 'provider' ? <InfoRow label="Poin" value={`${profile.points} poin`} /> : null}
+        {profile.role === 'partner' ? (
+          <InfoRow label="Status mitra" value={profile.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi'} />
+        ) : null}
+      </Card>
+
+      <Pressable
+        onPress={handleSignOut}
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.button,
+          { borderColor: theme.backgroundSelected, opacity: pressed ? 0.7 : 1 },
+        ]}
+      >
+        <Text style={styles.buttonLabel}>Keluar</Text>
+      </Pressable>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: Spacing.three,
+    alignItems: 'center',
+  },
+  buttonLabel: {
+    color: '#D92D20',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+});
