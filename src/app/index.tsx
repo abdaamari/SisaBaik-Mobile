@@ -20,5 +20,5 @@ export default function Index() {
     return <Redirect href={ROLE_HOME[profile.role]} />;
   }
 
-  return <Redirect href="/login" />;
+  return <Redirect href="/landing" />;
 }

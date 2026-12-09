@@ -4,6 +4,7 @@ Aplikasi mobile SisaBaik (Expo + TypeScript + Expo Router) untuk tiga role: peny
 
 ## Login dan navigasi role
 
+- Saat belum login, aplikasi membuka landing page; tombol **Masuk** menuju halaman login.
 - Login email/password memakai Supabase Auth yang sama dengan web.
 - Sesi disimpan di `expo-secure-store`, jadi tetap masuk setelah aplikasi ditutup.
 - Setelah login, pengguna diarahkan ke tab sesuai role di `profiles.role`.

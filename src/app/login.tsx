@@ -69,6 +69,15 @@ export default function Login() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Pressable
+            onPress={() => router.replace('/landing')}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali ke beranda"
+            style={styles.back}
+          >
+            <Ionicons name="arrow-back-outline" size={22} color={theme.text} />
+          </Pressable>
+
           <View style={styles.brand}>
             <View style={[styles.mark, { backgroundColor: theme.primary }]}>
               <Ionicons name="leaf" size={22} color={theme.primaryForeground} />
@@ -171,6 +180,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  back: {
+    alignSelf: 'flex-start',
+    padding: Spacing.two,
+    marginLeft: -Spacing.two,
   },
   mark: {
     width: 36,

@@ -141,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? 'no-profile'
             : 'loading';
 
-    return { status, session, profile, signIn, signOut, refreshProfile };
+    return { status: 'signedOut', session: null, profile: null, signIn, signOut, refreshProfile };
   }, [initialized, session, profile, profileMissing, signIn, signOut, refreshProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
