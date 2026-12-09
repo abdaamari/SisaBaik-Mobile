@@ -29,6 +29,7 @@ export default function ProviderLayout() {
       >
         <Tabs.Screen name="index" options={{ title: 'Beranda', tabBarIcon: icon('home-outline', 'Beranda') }} />
         <Tabs.Screen name="donations" options={{ title: 'Donasi saya', tabBarIcon: icon('basket-outline', 'Donasi saya') }} />
+        <Tabs.Screen name="rewards" options={{ title: 'Hadiah', tabBarIcon: icon('gift-outline', 'Hadiah') }} />
         <Tabs.Screen name="messages" options={{ title: 'Pesan', tabBarIcon: icon('chatbubble-outline', 'Pesan') }} />
         <Tabs.Screen name="profile" options={{ title: 'Profil', tabBarIcon: icon('person-outline', 'Profil') }} />
       </Tabs>
