@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -36,6 +37,8 @@ export default function PartnerDonations() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -102,6 +105,21 @@ export default function PartnerDonations() {
     );
   };
 
+  const openChat = async (donationId: string) => {
+    setChatId(donationId);
+    try {
+      const { data: threadId, error } = await supabase.rpc('get_or_create_donation_chat', {
+        p_donation_id: donationId,
+      } as never);
+      if (error) throw error;
+      router.push(`/partner/messages?thread=${encodeURIComponent(String(threadId))}`);
+    } catch (error) {
+      Alert.alert('Chat belum bisa dibuka', error instanceof Error ? error.message : 'Coba lagi.');
+    } finally {
+      setChatId(null);
+    }
+  };
+
   return (
     <Screen
       title="Donasi tersedia"
@@ -150,11 +168,24 @@ export default function PartnerDonations() {
                 >
                   {hours} jam tersisa
                 </Text>
-                <PressableClaim
-                  busy={busy}
-                  disabled={!profile?.is_verified || busy}
-                  onPress={() => confirmClaim(donation)}
-                />
+                <View style={styles.actions}>
+                  <Pressable
+                    onPress={() => openChat(donation.id)}
+                    disabled={!profile?.is_verified || chatId === donation.id}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.chat,
+                      { borderColor: theme.border, opacity: !profile?.is_verified || chatId === donation.id ? 0.5 : pressed ? 0.8 : 1 },
+                    ]}
+                  >
+                    {chatId === donation.id ? <ActivityIndicator color={theme.text} /> : <Text style={[styles.chatLabel, { color: theme.text }]}>Hubungi</Text>}
+                  </Pressable>
+                  <PressableClaim
+                    busy={busy}
+                    disabled={!profile?.is_verified || busy}
+                    onPress={() => confirmClaim(donation)}
+                  />
+                </View>
               </View>
             </Card>
           );
@@ -229,6 +260,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.two,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  chat: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    minWidth: 84,
+    alignItems: 'center',
+  },
+  chatLabel: {
+    fontFamily,
+    fontSize: 14,
+    fontWeight: '700',
   },
   hours: {
     fontFamily,

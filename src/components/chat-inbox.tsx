@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -68,6 +69,8 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   const theme = useTheme();
   const { session } = useAuth();
   const userId = session?.user.id;
+  const params = useLocalSearchParams<{ thread?: string }>();
+  const requestedThreadId = typeof params.thread === 'string' ? params.thread : undefined;
 
   const [threads, setThreads] = useState<Thread[]>([]);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
@@ -121,9 +124,13 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       setProfiles(Object.fromEntries((profileData as Profile[]).map((p) => [p.id, p])));
     }
 
-    const preferred = supportId ? next.find((t) => t.id === supportId)?.id : undefined;
+    const preferred = requestedThreadId && next.some((t) => t.id === requestedThreadId)
+      ? requestedThreadId
+      : supportId
+        ? next.find((t) => t.id === supportId)?.id
+        : undefined;
     setActiveThreadId((current) => (current && next.some((t) => t.id === current) ? current : preferred ?? next[0]?.id ?? null));
-  }, [role, userId]);
+  }, [requestedThreadId, role, userId]);
 
   useEffect(() => {
     let active = true;
