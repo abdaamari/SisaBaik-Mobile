@@ -32,7 +32,7 @@ cp .env.example .env
    npm run ios
    ```
 
-Expo akan membuka iOS Simulator dan menjalankan aplikasi melalui Expo Go **di simulator**. Tidak perlu memasang aplikasi di iPhone fisik atau memiliki akun Apple Developer berbayar.
+Expo akan memasang development build SisaBaik di simulator dan menjalankan Metro. Simulator tidak memerlukan akun Apple Developer berbayar. Setelah instalasi pertama, gunakan `npx expo start --dev-client` untuk mengedit JavaScript/TypeScript dengan Fast Refresh.
 
 Jika simulator belum terdeteksi:
 
@@ -43,9 +43,29 @@ xcrun simctl list devices available
 
 Developer directory seharusnya mengarah ke `/Applications/Xcode.app/Contents/Developer`, bukan `/Library/Developer/CommandLineTools`.
 
+## Build untuk perangkat
+
+Project Expo `@abdaamariis-team/sisabaik` memakai `id.sisabaik.mobile` di Android dan iOS. Ketiga environment EAS saat ini mengakses **database produksi yang sama**.
+
+```sh
+# APK mandiri, bisa dibuka tanpa laptop
+npx eas-cli@latest build -p android --profile preview
+
+# APK untuk pengembangan, hubungkan ke Metro di Wi-Fi yang sama
+npx eas-cli@latest build -p android --profile development
+npx expo start --dev-client
+
+# iPhone fisik: daftarkan perangkat dengan akun Apple Developer
+npx eas-cli@latest device:create
+npx eas-cli@latest build -p ios --profile development
+```
+
+Unduh build dari [Expo](https://expo.dev/accounts/abdaamariis-team/projects/sisabaik/builds). Untuk notifikasi perangkat dan peta Android, ikuti [konfigurasi Firebase, APNs, dan Maps](docs/feature-parity.md#device-push-setup) sebelum build ulang.
+
 ## Pemeriksaan
 
 ```sh
+npm run lint
 npm run typecheck
 npx expo install --check
 npx expo-doctor

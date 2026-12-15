@@ -1,9 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { Card, Screen } from '@/components/screen';
-import { fontFamily, Spacing, type ThemeColor } from '@/constants/theme';
+import { SearchField } from '@/components/form';
+import { Pagination } from '@/components/pagination';
+import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
+import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
+import { searchFilter } from '@/lib/feature-rules';
 import { supabase } from '@/lib/supabase';
 
 type Row = {
@@ -15,58 +29,74 @@ type Row = {
   profiles: { organization_name: string } | null;
 };
 
-const STATUS: Record<Row['status'], { label: string; bg: ThemeColor; ink: ThemeColor }> = {
-  pending: { label: 'Menunggu', bg: 'soonSoft', ink: 'soonInk' },
-  fulfilled: { label: 'Selesai', bg: 'secondary', ink: 'text' },
-  cancelled: { label: 'Dibatalkan', bg: 'urgentSoft', ink: 'urgentInk' },
+const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function formatDateTime(value: string) {
+  return dateTimeFormat.format(new Date(value));
+}
+
+const STATUS: Record<Row['status'], { label: string; bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
+  pending: { label: 'Menunggu', bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
+  fulfilled: { label: 'Selesai', bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
+  cancelled: { label: 'Dibatalkan', bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
 export default function AdminRedemptions() {
   const theme = useTheme();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | Row['status']>('pending');
+  const [search, setSearch] = useState('');
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('reward_redemptions')
-      .select('id, points_spent, status, created_at, rewards(name), profiles!reward_redemptions_user_id_fkey(organization_name)')
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) {
-      console.warn('Gagal memuat penukaran:', error.message);
-      return;
-    }
-    setRows((data ?? []) as unknown as Row[]);
-  }, []);
+  const { data, loading, refreshing, error, refresh: load } = useLoad(
+    useCallback(
+      async (signal: AbortSignal) => {
+        let query = supabase
+          .from('reward_redemptions')
+          .select(
+            'id, points_spent, status, created_at, rewards(name), profiles!reward_redemptions_user_id_fkey(organization_name), matching_reward:rewards(), matching_provider:profiles!reward_redemptions_user_id_fkey()',
+            { count: 'exact' }
+          )
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range((page - 1) * 20, page * 20 - 1);
+        if (filter !== 'all') query = query.eq('status', filter);
+        if (search.trim()) {
+          query = query
+            .or(searchFilter(['name'], search), { referencedTable: 'matching_reward' })
+            .or(searchFilter(['organization_name'], search), { referencedTable: 'matching_provider' })
+            .or('matching_reward.not.is.null,matching_provider.not.is.null');
+        }
+        const result = await query.abortSignal(signal);
+        if (result.error) throw new Error(result.error.message);
+        return { rows: result.data as unknown as Row[], total: result.count ?? 0 };
+      },
+      [filter, page, search]
+    ),
+    { rows: [] as Row[], total: 0 }
+  );
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    load().finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [load]);
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
-
-  const visible = useMemo(() => (filter === 'all' ? rows : rows.filter((r) => r.status === filter)), [rows, filter]);
+  const pending = loading && !refreshing;
 
   const updateStatus = async (row: Row, status: 'fulfilled' | 'cancelled') => {
+    if (busyId) return;
     setBusyId(row.id);
     try {
-      const { error } = await supabase.from('reward_redemptions').update({ status }).eq('id', row.id);
+      const { error } = await supabase
+        .from('reward_redemptions')
+        .update({ status })
+        .eq('id', row.id)
+        .eq('status', 'pending')
+        .select('id')
+        .single();
       if (error) throw error;
-      setRows((current) => current.map((r) => (r.id === row.id ? { ...r, status } : r)));
+      await load();
     } catch (error) {
       Alert.alert('Gagal memperbarui penukaran', error instanceof Error ? error.message : 'Coba lagi.');
     } finally {
@@ -76,10 +106,20 @@ export default function AdminRedemptions() {
 
   const confirm = (row: Row, status: 'fulfilled' | 'cancelled') => {
     const label = status === 'fulfilled' ? 'Selesaikan' : 'Batalkan';
-    Alert.alert(`${label} penukaran?`, status === 'cancelled' ? 'Poin akan dikembalikan ke penyedia.' : 'Pastikan hadiah sudah diserahkan. Stok akan dikurangi.', [
-      { text: 'Kembali', style: 'cancel' },
-      { text: label, style: status === 'cancelled' ? 'destructive' : 'default', onPress: () => updateStatus(row, status) },
-    ]);
+    Alert.alert(
+      `${label} penukaran?`,
+      status === 'cancelled'
+        ? 'Poin akan dikembalikan ke penyedia.'
+        : 'Pastikan hadiah sudah diserahkan. Stok akan dikurangi.',
+      [
+        { text: 'Kembali', style: 'cancel' },
+        {
+          text: label,
+          style: status === 'cancelled' ? 'destructive' : 'default',
+          onPress: () => updateStatus(row, status),
+        },
+      ]
+    );
   };
 
   const filters: { value: 'all' | Row['status']; label: string }[] = [
@@ -89,66 +129,249 @@ export default function AdminRedemptions() {
     { value: 'all', label: 'Semua' },
   ];
 
-  return (
-    <Screen
-      title="Penukaran hadiah"
-      description="Setujui atau batalkan permintaan penukaran poin."
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
-    >
-      <View style={styles.filters}>
-        {filters.map((item) => {
+  const header = (
+    <>
+      <SearchField
+        label="Cari nama hadiah atau organisasi penyedia"
+        placeholder="Cari hadiah atau organisasi..."
+        value={search}
+        onSearch={value => { setSearch(value); setPage(1); }}
+      />
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+        {filters.map(item => {
           const selected = filter === item.value;
+          const dotColor = item.value === 'all' ? undefined : theme[STATUS[item.value].dot];
           return (
             <Pressable
               key={item.value}
-              onPress={() => setFilter(item.value)}
+              onPress={() => { setFilter(item.value); setPage(1); }}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={[styles.chip, { backgroundColor: selected ? theme.primary : theme.card, borderColor: selected ? theme.primary : theme.border }]}
+              style={({ pressed }) => [
+                styles.statusTab,
+                {
+                  backgroundColor: selected ? theme.primary : theme.card,
+                  borderColor: selected ? theme.primary : theme.border,
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
             >
-              <Text style={[styles.chipLabel, { color: selected ? theme.primaryForeground : theme.text }]}>{item.label}</Text>
+              {dotColor ? (
+                <View
+                  style={[
+                    styles.statusTabDot,
+                    { backgroundColor: selected ? theme.primaryForeground : dotColor },
+                  ]}
+                />
+              ) : null}
+              <Text
+                style={[
+                  styles.statusTabLabel,
+                  { color: selected ? theme.primaryForeground : theme.text },
+                ]}
+              >
+                {item.label}
+              </Text>
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
-      {loading ? <ActivityIndicator color={theme.primary} /> : visible.length === 0 ? (
-        <Card><Text style={[styles.meta, { color: theme.textSecondary }]}>Tidak ada penukaran untuk filter ini.</Text></Card>
-      ) : visible.map((row) => {
-        const status = STATUS[row.status];
-        const busy = busyId === row.id;
-        return (
-          <Card key={row.id}>
-            <Text style={[styles.name, { color: theme.text }]}>{row.rewards?.name ?? 'Hadiah'}</Text>
-            <Text style={[styles.meta, { color: theme.textSecondary }]}>{row.profiles?.organization_name ?? 'Penyedia'} · {row.points_spent} poin</Text>
-            <Text style={[styles.meta, { color: theme.textSecondary }]}>{new Date(row.created_at).toLocaleString('id-ID')}</Text>
-            <View style={styles.badges}><Text style={[styles.badge, { backgroundColor: theme[status.bg], color: theme[status.ink] }]}>{status.label}</Text></View>
-            {row.status === 'pending' ? (
-              <View style={styles.actions}>
-                <Pressable onPress={() => confirm(row, 'fulfilled')} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.button, { backgroundColor: theme.primary, opacity: busy ? 0.5 : pressed ? 0.85 : 1 }]}>
-                  <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Selesaikan</Text>
-                </Pressable>
-                <Pressable onPress={() => confirm(row, 'cancelled')} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.button, { backgroundColor: theme.card, borderColor: theme.border, borderWidth: 1, opacity: busy ? 0.5 : pressed ? 0.85 : 1 }]}>
-                  <Text style={[styles.buttonLabel, { color: theme.text }]}>Batalkan</Text>
-                </Pressable>
+      {!pending && !error && data.total > 0 ? (
+        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
+          Menampilkan {data.rows.length} dari {data.total} permintaan
+        </Text>
+      ) : null}
+
+      {pending ? (
+        <ListSkeleton />
+      ) : error ? (
+        <Text accessibilityRole="alert" style={{ color: theme.urgentInk }}>{error}</Text>
+      ) : data.total === 0 ? (
+        <Card>
+          <View style={styles.emptyBox}>
+            <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
+              <Ionicons name="ticket-outline" size={26} color={theme.primary} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>Tidak ada penukaran</Text>
+            <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
+              Tidak ada permintaan penukaran hadiah untuk filter ini.
+            </Text>
+          </View>
+        </Card>
+      ) : null}
+    </>
+  );
+
+  return (
+    <Screen
+      back
+      title="Penukaran hadiah"
+      description="Setujui atau batalkan permintaan penukaran poin penyedia."
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
+      list={{
+        data: pending || error ? [] : data.rows,
+        ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,
+        renderItem: ({ item: row }) => {
+          const status = STATUS[row.status];
+          const busy = busyId === row.id;
+          return (
+            <Card key={row.id} style={styles.card}>
+              <View style={styles.cardTop}>
+                <View style={[styles.iconBox, { backgroundColor: theme[status.bg] }]}>
+                  <Ionicons name="gift-outline" size={21} color={theme[status.ink]} />
+                </View>
+                <View style={styles.titleCopy}>
+                  <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
+                    {row.rewards?.name ?? 'Hadiah'}
+                  </Text>
+                  <View style={styles.pillsRow}>
+                    <View style={[styles.statusPill, { backgroundColor: theme[status.bg] }]}>
+                      <View style={[styles.statusDot, { backgroundColor: theme[status.dot] }]} />
+                      <Text style={[styles.statusText, { color: theme[status.ink] }]}>
+                        {status.label}
+                      </Text>
+                    </View>
+                    <View style={[styles.pointsPill, { backgroundColor: theme.secondary }]}>
+                      <Ionicons name="sparkles" size={12} color={theme.primary} />
+                      <Text style={[styles.pointsText, { color: theme.secondaryForeground }]}>
+                        {row.points_spent} poin
+                      </Text>
+                    </View>
+                  </View>
+                </View>
               </View>
-            ) : null}
-          </Card>
-        );
-      })}
+
+              <View style={[styles.metaBox, { borderTopColor: theme.border }]}>
+                <View style={styles.metaRow}>
+                  <Ionicons name="storefront-outline" size={14} color={theme.textSecondary} />
+                  <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                    {row.profiles?.organization_name ?? 'Penyedia'}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Ionicons name="time-outline" size={14} color={theme.textSecondary} />
+                  <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                    {formatDateTime(row.created_at)}
+                  </Text>
+                </View>
+              </View>
+
+              {row.status === 'pending' ? (
+                <View style={styles.actions}>
+                  <Pressable
+                    onPress={() => confirm(row, 'fulfilled')}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.approveBtn,
+                      { backgroundColor: theme.primary, opacity: busy ? 0.5 : pressed ? 0.85 : 1 },
+                    ]}
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={theme.primaryForeground} size="small" />
+                    ) : (
+                      <>
+                        <Ionicons name="checkmark-circle-outline" size={17} color={theme.primaryForeground} />
+                        <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Selesaikan</Text>
+                      </>
+                    )}
+                  </Pressable>
+
+                  <Pressable
+                    onPress={() => confirm(row, 'cancelled')}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.cancelBtn,
+                      { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : pressed ? 0.85 : 1 },
+                    ]}
+                  >
+                    <Ionicons name="close-circle-outline" size={17} color={theme.destructiveInk} />
+                    <Text style={[styles.buttonLabel, { color: theme.destructiveInk }]}>Batalkan</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </Card>
+          );
+        },
+      }}
+    >
+      {header}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
-  chipLabel: { fontFamily, fontSize: 13, fontWeight: '700' },
-  name: { fontFamily, fontSize: 17, fontWeight: '700' },
-  meta: { fontFamily, fontSize: 14, lineHeight: 20 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  badge: { fontFamily, borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
-  actions: { flexDirection: 'row', gap: Spacing.two },
-  button: { flex: 1, borderRadius: 999, paddingVertical: Spacing.two, alignItems: 'center' },
-  buttonLabel: { fontFamily, fontSize: 14, fontWeight: '700' },
+  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusTabDot: { width: 7, height: 7, borderRadius: 4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+
+  card: { padding: 15, gap: 12 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconBox: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  titleCopy: { flex: 1, gap: 5 },
+  name: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.3 },
+  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  pointsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  pointsText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  metaBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 5 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  meta: { flex: 1, fontFamily, fontSize: 13, lineHeight: 18 },
+
+  actions: { flexDirection: 'row', gap: 8 },
+  approveBtn: {
+    flex: 1.2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+  },
+  cancelBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 44,
+    borderRadius: 13,
+    paddingHorizontal: 10,
+  },
+  buttonLabel: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
+
+  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  emptyTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16 },
+  emptyBody: { fontFamily, fontSize: 13.5, lineHeight: 20, textAlign: 'center', maxWidth: 280 },
 });

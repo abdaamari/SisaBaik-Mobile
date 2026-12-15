@@ -1,9 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
-import { Card, Screen } from '@/components/screen';
-import { fontFamily, Spacing, type ThemeColor } from '@/constants/theme';
+import { Chip, SearchField } from '@/components/form';
+import { Pagination } from '@/components/pagination';
+import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { fontFamily, jakartaFont, Spacing, type ThemeColor } from '@/constants/theme';
+import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth';
+import { searchFilter } from '@/lib/feature-rules';
 import { supabase } from '@/lib/supabase';
 
 type UserRow = {
@@ -11,61 +27,83 @@ type UserRow = {
   role: 'provider' | 'partner' | 'admin';
   organization_name: string;
   organization_type: string | null;
+  phone: string | null;
+  address: string | null;
   is_verified: boolean;
   created_at: string;
 };
 
-const ROLE: Record<UserRow['role'], { label: string; bg: ThemeColor; ink: ThemeColor }> = {
-  provider: { label: 'Penyedia', bg: 'secondary', ink: 'text' },
-  partner: { label: 'Mitra', bg: 'soonSoft', ink: 'soonInk' },
-  admin: { label: 'Admin', bg: 'muted', ink: 'textSecondary' },
+const dateFormat = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+function formatDate(value: string) {
+  return dateFormat.format(new Date(value));
+}
+
+const ROLE: Record<
+  UserRow['role'],
+  { label: string; bg: ThemeColor; ink: ThemeColor; icon: keyof typeof Ionicons.glyphMap }
+> = {
+  provider: { label: 'Penyedia', bg: 'secondary', ink: 'secondaryForeground', icon: 'storefront-outline' },
+  partner: { label: 'Mitra', bg: 'soonSoft', ink: 'soonInk', icon: 'people-outline' },
+  admin: { label: 'Admin', bg: 'muted', ink: 'textSecondary', icon: 'shield-checkmark-outline' },
 };
 
+type RoleFilter = UserRow['role'] | 'all';
+type VerificationFilter = 'all' | 'verified' | 'unverified';
+
 export default function AdminUsers() {
+  const params = useLocalSearchParams<{ role?: string; verified?: string }>();
+  return <UsersList key={`${params.role ?? ''}:${params.verified ?? ''}`} params={params} />;
+}
+
+function UsersList({ params }: { params: { role?: string; verified?: string } }) {
   const theme = useTheme();
-  const [users, setUsers] = useState<UserRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { session } = useAuth();
   const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>(
+    params.role === 'provider' || params.role === 'partner' || params.role === 'admin' ? params.role : 'all'
+  );
+  const [verificationFilter, setVerificationFilter] = useState<VerificationFilter>(
+    params.verified === 'true' ? 'verified' : params.verified === 'false' ? 'unverified' : 'all'
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('id, role, organization_name, organization_type, is_verified, created_at')
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) {
-      console.warn('Gagal memuat pengguna:', error.message);
-      return;
-    }
-    setUsers((data ?? []) as UserRow[]);
-  }, []);
+  const { data, loading, refreshing, error: loadError, refresh: load } = useLoad(
+    useCallback(
+      async (signal: AbortSignal) => {
+        const from = (page - 1) * PAGE_SIZE;
+        let query = supabase
+          .from('profiles')
+          .select('id, role, organization_name, organization_type, phone, address, is_verified, created_at', { count: 'exact' })
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, from + PAGE_SIZE - 1);
+        if (roleFilter !== 'all') query = query.eq('role', roleFilter);
+        if (verificationFilter !== 'all') query = query.eq('is_verified', verificationFilter === 'verified');
+        if (search) query = query.or(searchFilter(['organization_name', 'organization_type', 'address', 'phone'], search));
+        const { data, error, count } = await query.abortSignal(signal);
+        if (error) throw new Error(error.message);
+        return { rows: (data ?? []) as UserRow[], total: count ?? 0 };
+      },
+      [page, roleFilter, search, verificationFilter]
+    ),
+    { rows: [] as UserRow[], total: 0 }
+  );
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    load().finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [load]);
+  const visible = (loading && !refreshing) || loadError ? [] : data.rows;
+  const totalCount = data.total;
+  const extraFilterCount = verificationFilter !== 'all' ? 1 : 0;
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
+  const changeFilter = <T extends string>(setter: (value: T) => void, value: T) => {
+    setPage(1);
+    setter(value);
   };
-
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return users;
-    return users.filter((u) =>
-      `${u.organization_name} ${u.organization_type ?? ''} ${u.role}`.toLowerCase().includes(term),
-    );
-  }, [users, search]);
 
   const verify = async (user: UserRow, verified: boolean) => {
     setBusyId(user.id);
@@ -77,7 +115,7 @@ export default function AdminUsers() {
       if (error) throw error;
       const result = data as { success?: boolean; error?: string } | null;
       if (result && result.success === false) throw new Error(result.error || 'Gagal memverifikasi');
-      setUsers((current) => current.map((u) => (u.id === user.id ? { ...u, is_verified: verified } : u)));
+      await load();
     } catch (error) {
       Alert.alert('Gagal memperbarui mitra', error instanceof Error ? error.message : 'Coba lagi.');
     } finally {
@@ -85,69 +123,427 @@ export default function AdminUsers() {
     }
   };
 
+  const changeRole = async (user: UserRow, role: UserRow['role']) => {
+    setBusyId(user.id);
+    try {
+      const { data, error } = await supabase.rpc('admin_change_profile_role', {
+        p_profile_id: user.id,
+        p_role: role,
+      } as never);
+      if (error) throw error;
+      const result = data as { success?: boolean; error?: string } | null;
+      if (!result?.success) throw new Error(result?.error ?? 'Gagal mengubah peran');
+      await load();
+      Alert.alert('Peran diperbarui', `${user.organization_name} sekarang berperan sebagai ${ROLE[role].label}.`);
+    } catch (error) {
+      Alert.alert('Gagal mengubah peran', error instanceof Error ? error.message : 'Coba lagi.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filters = (
+    <>
+      <View style={styles.searchRow}>
+        <View style={styles.searchFlex}>
+          <SearchField
+            label="Cari pengguna"
+            value={search}
+            onSearch={(value) => changeFilter(setSearch, value)}
+            placeholder="Cari organisasi, alamat, telepon..."
+          />
+        </View>
+        <Pressable
+          onPress={() => setShowFilters(open => !open)}
+          accessibilityRole="button"
+          accessibilityLabel={`Filter status verifikasi${extraFilterCount ? ', 1 aktif' : ''}`}
+          accessibilityState={{ expanded: showFilters }}
+          style={({ pressed }) => [
+            styles.filterToggle,
+            {
+              backgroundColor: showFilters || extraFilterCount > 0 ? theme.secondary : theme.card,
+              borderColor: showFilters || extraFilterCount > 0 ? theme.primary : theme.input,
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}
+        >
+          <Ionicons
+            name="options-outline"
+            size={20}
+            color={showFilters || extraFilterCount > 0 ? theme.primary : theme.text}
+          />
+          {extraFilterCount > 0 ? (
+            <View style={[styles.filterBadge, { backgroundColor: theme.primary }]}>
+              <Text style={[styles.filterBadgeText, { color: theme.primaryForeground }]}>1</Text>
+            </View>
+          ) : null}
+        </Pressable>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roleTabsRow}>
+        {(
+          [
+            ['all', 'Semua'],
+            ['provider', 'Penyedia'],
+            ['partner', 'Mitra'],
+            ['admin', 'Admin'],
+          ] as const
+        ).map(([value, label]) => {
+          const selected = roleFilter === value;
+          return (
+            <Pressable
+              key={value}
+              onPress={() => changeFilter(setRoleFilter, value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              style={({ pressed }) => [
+                styles.roleTab,
+                {
+                  backgroundColor: selected ? theme.primary : theme.card,
+                  borderColor: selected ? theme.primary : theme.border,
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.roleTabLabel,
+                  { color: selected ? theme.primaryForeground : theme.text },
+                ]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {showFilters ? (
+        <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={styles.filterHeader}>
+            <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
+              STATUS VERIFIKASI
+            </Text>
+            {extraFilterCount > 0 ? (
+              <Pressable onPress={() => changeFilter(setVerificationFilter, 'all')} accessibilityRole="button">
+                <Text style={[styles.resetText, { color: theme.primary }]}>Reset</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <View style={styles.chips}>
+            {(
+              [
+                ['all', 'Semua status'],
+                ['verified', 'Terverifikasi'],
+                ['unverified', 'Belum terverifikasi'],
+              ] as const
+            ).map(([value, label]) => (
+              <Chip
+                key={value}
+                label={label}
+                selected={verificationFilter === value}
+                onPress={() => changeFilter(setVerificationFilter, value)}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+
+      {!showFilters && verificationFilter !== 'all' ? (
+        <View style={styles.activeFiltersBar}>
+          <Pressable
+            onPress={() => changeFilter(setVerificationFilter, 'all')}
+            accessibilityRole="button"
+            style={[styles.activeTag, { backgroundColor: theme.secondary }]}
+          >
+            <Text style={[styles.activeTagText, { color: theme.secondaryForeground }]}>
+              Status: {verificationFilter === 'verified' ? 'Terverifikasi' : 'Belum terverifikasi'}
+            </Text>
+            <Ionicons name="close" size={14} color={theme.secondaryForeground} />
+          </Pressable>
+        </View>
+      ) : null}
+
+      {!loading && !loadError && totalCount > 0 ? (
+        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
+          Menampilkan {visible.length} dari {totalCount} pengguna
+        </Text>
+      ) : null}
+
+      {loading && !refreshing ? (
+        <ListSkeleton />
+      ) : loadError ? (
+        <Text accessibilityRole="alert" style={{ color: theme.urgentInk }}>{loadError}</Text>
+      ) : visible.length === 0 ? (
+        <Card>
+          <View style={styles.emptyBox}>
+            <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
+              <Ionicons name="people-outline" size={26} color={theme.primary} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>Tidak ada pengguna</Text>
+            <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
+              Tidak ada akun yang cocok dengan filter atau pencarian Anda.
+            </Text>
+          </View>
+        </Card>
+      ) : null}
+    </>
+  );
+
   return (
     <Screen
       title="Pengguna"
-      description="Pantau akun dan verifikasi mitra penyalur."
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
-    >
-      <TextInput
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Cari nama organisasi..."
-        placeholderTextColor={theme.textSecondary}
-        accessibilityLabel="Cari pengguna"
-        style={[styles.search, { color: theme.text, backgroundColor: theme.card, borderColor: theme.input }]}
-      />
-
-      {loading ? (
-        <ActivityIndicator color={theme.primary} />
-      ) : visible.length === 0 ? (
-        <Card>
-          <Text style={[styles.meta, { color: theme.textSecondary }]}>Tidak ada pengguna yang cocok.</Text>
-        </Card>
-      ) : (
-        visible.map((user) => {
+      description="Pantau akun penyedia, mitra penyalur, dan status verifikasinya."
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
+      list={{
+        data: visible,
+        renderItem: ({ item: user }) => {
           const role = ROLE[user.role];
           const busy = busyId === user.id;
           return (
-            <Card key={user.id}>
-              <Text style={[styles.name, { color: theme.text }]}>{user.organization_name}</Text>
-              <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                {user.organization_type ?? 'Tanpa jenis'} · {new Date(user.created_at).toLocaleDateString('id-ID')}
-              </Text>
-              <View style={styles.badges}>
-                <Text style={[styles.badge, { backgroundColor: theme[role.bg], color: theme[role.ink] }]}>{role.label}</Text>
-                {user.role === 'partner' ? (
-                  <Text style={[styles.badge, { backgroundColor: user.is_verified ? theme.secondary : theme.urgentSoft, color: user.is_verified ? theme.text : theme.urgentInk }]}>
-                    {user.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi'}
+            <Card key={user.id} style={styles.userCard}>
+              <View style={styles.cardTop}>
+                <View style={[styles.avatarBox, { backgroundColor: theme[role.bg] }]}>
+                  <Ionicons name={role.icon} size={21} color={theme[role.ink]} />
+                </View>
+                <View style={styles.titleCopy}>
+                  <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
+                    {user.organization_name}
                   </Text>
+                  <View style={styles.badges}>
+                    <View style={[styles.pill, { backgroundColor: theme[role.bg] }]}>
+                      <Text style={[styles.pillText, { color: theme[role.ink] }]}>{role.label}</Text>
+                    </View>
+                    {user.role === 'partner' ? (
+                      <View
+                        style={[
+                          styles.pill,
+                          { backgroundColor: user.is_verified ? theme.freshSoft : theme.urgentSoft },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.dot,
+                            { backgroundColor: user.is_verified ? theme.fresh : theme.urgent },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.pillText,
+                            { color: user.is_verified ? theme.freshInk : theme.urgentInk },
+                          ]}
+                        >
+                          {user.is_verified ? 'Terverifikasi' : 'Menunggu'}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+
+              <View style={[styles.detailsBox, { borderTopColor: theme.border }]}>
+                <View style={styles.detailRow}>
+                  <Ionicons name="calendar-outline" size={14} color={theme.textSecondary} />
+                  <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                    {user.organization_type ?? 'Tanpa jenis'} · Bergabung {formatDate(user.created_at)}
+                  </Text>
+                </View>
+                {user.address ? (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="location-outline" size={14} color={theme.textSecondary} />
+                    <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={2}>
+                      {user.address}
+                    </Text>
+                  </View>
+                ) : null}
+                {user.phone ? (
+                  <View style={styles.detailRow}>
+                    <Ionicons name="call-outline" size={14} color={theme.textSecondary} />
+                    <Text style={[styles.meta, { color: theme.textSecondary }]}>{user.phone}</Text>
+                  </View>
                 ) : null}
               </View>
-              {user.role === 'partner' ? (
-                <Pressable
-                  onPress={() => verify(user, !user.is_verified)}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.button, { backgroundColor: user.is_verified ? theme.card : theme.primary, borderColor: theme.border, borderWidth: user.is_verified ? 1 : 0, opacity: busy ? 0.5 : pressed ? 0.85 : 1 }]}
-                >
-                  {busy ? <ActivityIndicator color={user.is_verified ? theme.text : theme.primaryForeground} /> : <Text style={[styles.buttonLabel, { color: user.is_verified ? theme.text : theme.primaryForeground }]}>{user.is_verified ? 'Batalkan verifikasi' : 'Verifikasi mitra'}</Text>}
-                </Pressable>
+
+              {user.role === 'partner' || user.id !== session?.user.id ? (
+                <View style={styles.actionsRow}>
+                  {user.role === 'partner' ? (
+                    <Pressable
+                      onPress={() =>
+                        Alert.alert(
+                          user.is_verified ? 'Batalkan verifikasi?' : 'Verifikasi mitra?',
+                          user.is_verified
+                            ? `${user.organization_name} tidak lagi dapat mengklaim donasi setelah verifikasi dibatalkan.`
+                            : `${user.organization_name} akan dapat mengklaim donasi setelah diverifikasi.`,
+                          [
+                            { text: 'Batal', style: 'cancel' },
+                            {
+                              text: user.is_verified ? 'Batalkan verifikasi' : 'Verifikasi',
+                              style: user.is_verified ? 'destructive' : 'default',
+                              onPress: () => verify(user, !user.is_verified),
+                            },
+                          ]
+                        )
+                      }
+                      disabled={busy}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.actionBtn,
+                        {
+                          backgroundColor: user.is_verified ? theme.destructiveSoft : theme.primary,
+                          opacity: busy ? 0.5 : pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      {busy ? (
+                        <ActivityIndicator color={user.is_verified ? theme.destructiveInk : theme.primaryForeground} size="small" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name={user.is_verified ? 'close-circle-outline' : 'shield-checkmark-outline'}
+                            size={16}
+                            color={user.is_verified ? theme.destructiveInk : theme.primaryForeground}
+                          />
+                          <Text
+                            style={[
+                              styles.actionLabel,
+                              { color: user.is_verified ? theme.destructiveInk : theme.primaryForeground },
+                            ]}
+                          >
+                            {user.is_verified ? 'Cabut verifikasi' : 'Verifikasi'}
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
+                  ) : null}
+
+                  {user.id !== session?.user.id ? (
+                    <Pressable
+                      onPress={() =>
+                        Alert.alert(
+                          `Ubah peran ${user.organization_name}?`,
+                          'Pilih peran baru. Akun yang menjadi mitra harus diverifikasi ulang.',
+                          [
+                            { text: 'Batal', style: 'cancel' },
+                            ...(['provider', 'partner', 'admin'] as const)
+                              .filter((nextRole) => nextRole !== user.role)
+                              .map((nextRole) => ({
+                                text: ROLE[nextRole].label,
+                                onPress: () => changeRole(user, nextRole),
+                              })),
+                          ]
+                        )
+                      }
+                      disabled={busy}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.actionBtn,
+                        {
+                          backgroundColor: theme.muted,
+                          borderColor: theme.border,
+                          borderWidth: 1,
+                          opacity: busy ? 0.5 : pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="swap-horizontal-outline" size={16} color={theme.text} />
+                      <Text style={[styles.actionLabel, { color: theme.text }]}>
+                        {busy ? 'Memperbarui…' : 'Ubah peran'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               ) : null}
             </Card>
           );
-        })
-      )}
+        },
+        ListFooterComponent: (!loading || refreshing) && !loadError
+          ? <Pagination page={page} size={PAGE_SIZE} total={totalCount} onChange={setPage} />
+          : undefined,
+      }}
+    >
+      {filters}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  search: { fontFamily, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 16 },
-  name: { fontFamily, fontSize: 17, fontWeight: '700' },
-  meta: { fontFamily, fontSize: 14, lineHeight: 20 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  badge: { fontFamily, borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
-  button: { borderRadius: 999, paddingVertical: Spacing.two, alignItems: 'center' },
-  buttonLabel: { fontFamily, fontSize: 14, fontWeight: '700' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  searchFlex: { flex: 1 },
+  filterToggle: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadgeText: { fontFamily: jakartaFont('bold'), fontSize: 10.5, lineHeight: 13 },
+  roleTabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  roleTab: {
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  roleTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  filterPanel: { borderRadius: 20, borderWidth: 1, padding: 15, gap: 12 },
+  filterHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  filterSectionTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 11, letterSpacing: 0.7 },
+  resetText: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  activeFiltersBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  activeTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  activeTagText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
+  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+
+  userCard: { padding: 15, gap: 12 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatarBox: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  titleCopy: { flex: 1, gap: 5 },
+  name: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.3 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8.5, paddingVertical: 3.5, borderRadius: 999 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  pillText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  detailsBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 5 },
+  detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  meta: { flex: 1, fontFamily, fontSize: 13, lineHeight: 18 },
+  actionsRow: { flexDirection: 'row', gap: 8 },
+  actionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 42,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  actionLabel: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
+
+  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  emptyTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16 },
+  emptyBody: { fontFamily, fontSize: 13.5, lineHeight: 20, textAlign: 'center', maxWidth: 280 },
 });
+
+const PAGE_SIZE = 10;

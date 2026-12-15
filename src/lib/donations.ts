@@ -10,6 +10,9 @@ export type Donation = {
   expiry_time: string;
   pickup_address: string;
   description: string | null;
+  image_url?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
 };
 

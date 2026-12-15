@@ -17,6 +17,7 @@ export function RoleGuard({ role, children }: { role: Role; children: ReactNode 
     );
   }
 
+  if (status === 'no-profile') return <Redirect href="/complete-profile" />;
   if (status !== 'signedIn' || !profile) {
     return <Redirect href="/login" />;
   }

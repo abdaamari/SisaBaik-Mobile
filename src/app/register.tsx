@@ -1,8 +1,7 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,8 +12,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AccountHeader, accountStyles } from '@/components/account-header';
 import { Chip, PrimaryButton, TextField } from '@/components/form';
-import { fontFamily, Spacing } from '@/constants/theme';
+import { GoogleSignIn } from '@/components/google-sign-in';
+import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
@@ -25,13 +26,13 @@ const ROLES: { value: RegistrationRole; title: string; text: string; types: stri
   {
     value: 'provider',
     title: 'Penyedia makanan',
-    text: 'Punya makanan berlebih yang masih layak, dan ingin menyalurkannya.',
+    text: 'Punya makanan berlebih yang masih layak dan ingin menyalurkannya.',
     types: ['Restoran', 'Katering', 'Toko Roti', 'Hotel', 'Kantin'],
   },
   {
     value: 'partner',
     title: 'Mitra penyalur',
-    text: 'Menjemput dan menyalurkan makanan ke orang yang membutuhkan.',
+    text: 'Menjemput dan menyalurkan makanan ke penerima yang membutuhkan.',
     types: ['LSM', 'Bank Makanan', 'Yayasan', 'Komunitas'],
   },
 ];
@@ -73,6 +74,7 @@ export default function Register() {
   const [submitting, setSubmitting] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
+  if (status === 'no-profile') return <Redirect href="/complete-profile" />;
   if (status === 'signedIn' && profile) {
     return <Redirect href={ROLE_HOME[profile.role]} />;
   }
@@ -144,18 +146,22 @@ export default function Register() {
   if (sentTo) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <View style={[styles.mark, { backgroundColor: theme.secondary }]}>
-            <Ionicons name="mail-outline" size={28} color={theme.text} />
+        <ScrollView contentContainerStyle={[accountStyles.content, styles.centered]}>
+          <View style={[styles.successCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={[styles.mark, { backgroundColor: theme.freshSoft }]}>
+              <Ionicons name="mail-open-outline" size={30} color={theme.freshInk} />
+            </View>
+            <Text style={[styles.successTitle, { color: theme.text }]}>Cek email Anda</Text>
+            <Text style={[styles.successBody, { color: theme.textSecondary }]}>
+              Kami mengirim tautan verifikasi ke <Text style={{ fontFamily: jakartaFont('bold'), color: theme.text }}>{sentTo}</Text>. Buka tautan tersebut, lalu kembali ke aplikasi untuk masuk.
+            </Text>
+            <Text style={[styles.successHint, { color: theme.textSecondary }]}>
+              Tidak menemukannya? Periksa folder spam atau tunggu beberapa menit.
+            </Text>
+            <View style={{ width: '100%', marginTop: 6 }}>
+              <PrimaryButton label="Kembali ke login" onPress={() => router.replace('/login')} />
+            </View>
           </View>
-          <Text style={[styles.title, { color: theme.text }]}>Cek email Anda</Text>
-          <Text style={[styles.description, { color: theme.textSecondary }]}>
-            Kami mengirim tautan verifikasi ke {sentTo}. Buka tautan itu, lalu kembali ke aplikasi dan masuk.
-          </Text>
-          <Text style={[styles.description, { color: theme.textSecondary }]}>
-            Tidak menemukannya? Periksa folder spam atau tunggu beberapa menit sebelum mencoba lagi.
-          </Text>
-          <PrimaryButton label="Kembali ke login" onPress={() => router.replace('/login')} />
         </ScrollView>
       </SafeAreaView>
     );
@@ -164,130 +170,175 @@ export default function Register() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.topBar}>
-            <Pressable
-              onPress={() => router.back()}
-              accessibilityRole="button"
-              accessibilityLabel="Kembali"
-              style={styles.back}
-            >
-              <Ionicons name="arrow-back-outline" size={22} color={theme.text} />
-            </Pressable>
+        <ScrollView contentContainerStyle={accountStyles.content} keyboardShouldPersistTaps="handled">
+          <AccountHeader />
+
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={[accountStyles.title, { color: theme.text }]}>
+              Buat akun SisaBaik
+            </Text>
+            <Text style={[styles.description, { color: theme.textSecondary }]}>
+              Gratis. Pilih peran, lengkapi data organisasi, lalu verifikasi email Anda.
+            </Text>
           </View>
 
-          <Text style={[styles.title, { color: theme.text }]}>Buat akun SisaBaik</Text>
-          <Text style={[styles.description, { color: theme.textSecondary }]}>
-            Gratis. Pilih peran, isi data organisasi, lalu verifikasi email.
-          </Text>
+          <GoogleSignIn onSuccess={(nextRole) => router.replace(nextRole ? ROLE_HOME[nextRole] : '/complete-profile')} />
 
-          <Text style={[styles.section, { color: theme.text }]}>Saya mendaftar sebagai</Text>
-          <View style={styles.roles}>
-            {ROLES.map((item) => {
-              const selected = role === item.value;
-              return (
-                <Pressable
-                  key={item.value}
-                  onPress={() => pickRole(item.value)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected, checked: selected }}
-                  style={[
-                    styles.roleCard,
-                    {
-                      backgroundColor: selected ? theme.secondary : theme.card,
-                      borderColor: selected ? theme.primary : theme.border,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.roleTitle, { color: theme.text }]}>{item.title}</Text>
-                  <Text style={[styles.roleText, { color: theme.textSecondary }]}>{item.text}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* Step 1: Role */}
+          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={styles.sectionHead}>
+              <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
+                <Text style={[styles.stepText, { color: theme.primary }]}>1</Text>
+              </View>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Saya mendaftar sebagai</Text>
+            </View>
 
-          <TextField
-            label="Nama organisasi"
-            value={organizationName}
-            onChangeText={setOrganizationName}
-            placeholder="Contoh: Dapur Ibu"
-            accessibilityLabel="Nama organisasi"
-          />
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: theme.text }]}>Jenis organisasi</Text>
-            <View style={styles.chips}>
-              {selectedRole.types.map((type) => (
-                <Chip
-                  key={type}
-                  label={type}
-                  selected={organizationType === type}
-                  onPress={() => setOrganizationType(type)}
-                />
-              ))}
+            <View style={styles.roles}>
+              {ROLES.map((item) => {
+                const selected = role === item.value;
+                return (
+                  <Pressable
+                    key={item.value}
+                    onPress={() => pickRole(item.value)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected, checked: selected }}
+                    style={[
+                      styles.roleCard,
+                      {
+                        backgroundColor: selected ? theme.secondary : theme.muted,
+                        borderColor: selected ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.roleIconBox,
+                        { backgroundColor: selected ? theme.primary : theme.card },
+                      ]}
+                    >
+                      <Ionicons
+                        name={item.value === 'provider' ? 'storefront-outline' : 'people-outline'}
+                        size={21}
+                        color={selected ? theme.primaryForeground : theme.primary}
+                      />
+                    </View>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={[styles.roleTitle, { color: theme.text }]}>{item.title}</Text>
+                      <Text style={[styles.roleText, { color: theme.textSecondary }]}>{item.text}</Text>
+                    </View>
+                    <Ionicons
+                      name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={22}
+                      color={selected ? theme.primary : theme.textSecondary}
+                    />
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
 
-          <TextField
-            label="Alamat"
-            value={address}
-            onChangeText={setAddress}
-            placeholder="Alamat lengkap organisasi"
-            accessibilityLabel="Alamat"
-            multiline
-          />
+          {/* Step 2: Organization */}
+          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={styles.sectionHead}>
+              <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
+                <Text style={[styles.stepText, { color: theme.primary }]}>2</Text>
+              </View>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Data organisasi</Text>
+            </View>
 
-          <TextField
-            label="Nomor telepon (opsional)"
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="0812xxxxxxx"
-            accessibilityLabel="Nomor telepon"
-            keyboardType="phone-pad"
-          />
+            <TextField
+              label="Nama organisasi"
+              value={organizationName}
+              onChangeText={setOrganizationName}
+              placeholder="Contoh: Dapur Ibu"
+              accessibilityLabel="Nama organisasi"
+            />
 
-          <TextField
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="nama@contoh.com"
-            accessibilityLabel="Email"
-            autoCapitalize="none"
-            autoComplete="email"
-            autoCorrect={false}
-            keyboardType="email-address"
-            textContentType="emailAddress"
-          />
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: theme.text }]}>Jenis organisasi</Text>
+              <View style={styles.chips}>
+                {selectedRole.types.map((type) => (
+                  <Chip
+                    key={type}
+                    label={type}
+                    selected={organizationType === type}
+                    onPress={() => setOrganizationType(type)}
+                  />
+                ))}
+              </View>
+            </View>
 
-          <TextField
-            label="Password"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Minimal 8 karakter"
-            accessibilityLabel="Password"
-            autoCapitalize="none"
-            autoComplete="new-password"
-            secureTextEntry
-            textContentType="newPassword"
-          />
+            <TextField
+              label="Alamat"
+              value={address}
+              onChangeText={setAddress}
+              placeholder="Alamat lengkap organisasi"
+              accessibilityLabel="Alamat"
+              multiline
+            />
+
+            <TextField
+              label="Nomor telepon (opsional)"
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="0812xxxxxxx"
+              accessibilityLabel="Nomor telepon"
+              keyboardType="phone-pad"
+            />
+          </View>
+
+          {/* Step 3: Credentials */}
+          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={styles.sectionHead}>
+              <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
+                <Text style={[styles.stepText, { color: theme.primary }]}>3</Text>
+              </View>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Akun masuk</Text>
+            </View>
+
+            <TextField
+              label="Email"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="nama@contoh.com"
+              accessibilityLabel="Email"
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              keyboardType="email-address"
+              textContentType="emailAddress"
+            />
+
+            <TextField
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Minimal 8 karakter"
+              accessibilityLabel="Password"
+              autoCapitalize="none"
+              autoComplete="new-password"
+              secureTextEntry
+              textContentType="newPassword"
+            />
+          </View>
 
           {error ? (
-            <Text
-              accessibilityRole="alert"
-              style={[styles.error, { color: theme.destructiveInk, backgroundColor: theme.destructiveSoft }]}
-            >
-              {error}
-            </Text>
+            <View style={[styles.errorBox, { backgroundColor: theme.destructiveSoft }]}>
+              <Ionicons name="alert-circle" size={18} color={theme.destructiveInk} />
+              <Text accessibilityRole="alert" style={[styles.error, { color: theme.destructiveInk }]}>
+                {error}
+              </Text>
+            </View>
           ) : null}
 
-          <PrimaryButton label="Daftar" onPress={handleSubmit} loading={submitting} />
+          <PrimaryButton label="Daftar sekarang" onPress={handleSubmit} loading={submitting} />
 
           <Text style={[styles.footer, { color: theme.textSecondary }]}>
             Sudah punya akun?{' '}
             <Text
               accessibilityRole="link"
               onPress={() => router.replace('/login')}
-              style={{ color: theme.text, fontWeight: '700' }}
+              style={{ color: theme.primary, fontFamily: jakartaFont('bold') }}
             >
               Masuk
             </Text>
@@ -299,89 +350,77 @@ export default function Register() {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
+  safe: { flex: 1 },
+  centered: { flexGrow: 1, justifyContent: 'center' },
+  header: { gap: Spacing.two },
+  description: { fontFamily, fontSize: 15, lineHeight: 22 },
+
+  sectionCard: {
+    borderRadius: Theme.radiusXL,
+    borderWidth: 1,
+    padding: 16,
+    gap: 14,
+    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
   },
-  content: {
-    padding: Spacing.four,
-    gap: Spacing.three,
-    paddingBottom: Spacing.five,
-  },
-  topBar: {
-    flexDirection: 'row',
-  },
-  back: {
-    padding: Spacing.two,
-    marginLeft: -Spacing.two,
-  },
-  mark: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
-    fontFamily,
-    fontSize: 30,
-    lineHeight: 36,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-  },
-  description: {
-    fontFamily,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  section: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: '600',
-    marginTop: Spacing.two,
-  },
-  roles: {
-    gap: Spacing.two,
-  },
+  stepText: { fontFamily: jakartaFont('extrabold'), fontSize: 13 },
+  sectionTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16, letterSpacing: -0.3 },
+
+  roles: { gap: 10 },
   roleCard: {
-    borderWidth: 2,
-    borderRadius: 12,
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-  roleTitle: {
-    fontFamily,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  roleText: {
-    fontFamily,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  field: {
-    gap: Spacing.two,
-  },
-  label: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  chips: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderRadius: 16,
+    padding: 13,
+    gap: 12,
   },
-  error: {
-    fontFamily,
-    borderRadius: 12,
-    padding: Spacing.three,
-    fontSize: 14,
-    lineHeight: 20,
+  roleIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  footer: {
-    fontFamily,
-    fontSize: 14,
-    textAlign: 'center',
-    marginTop: Spacing.two,
+  roleTitle: { fontFamily: jakartaFont('bold'), fontSize: 15.5 },
+  roleText: { fontFamily, fontSize: 13, lineHeight: 18 },
+  field: { gap: Spacing.two },
+  label: { fontFamily: jakartaFont('bold'), fontSize: 14 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 14,
+    padding: 12,
   },
+  error: { flex: 1, fontFamily: jakartaFont('semibold'), fontSize: 13.5, lineHeight: 19 },
+  footer: { fontFamily, fontSize: 14, textAlign: 'center', marginTop: Spacing.one },
+
+  successCard: {
+    borderRadius: Theme.radiusXL,
+    borderWidth: 1,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+    boxShadow: '0 8px 24px rgba(18, 52, 114, 0.06)',
+  },
+  mark: {
+    width: 64,
+    height: 64,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  successTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 22, letterSpacing: -0.5 },
+  successBody: { fontFamily, fontSize: 14.5, lineHeight: 22, textAlign: 'center' },
+  successHint: { fontFamily, fontSize: 13, lineHeight: 19, textAlign: 'center' },
 });

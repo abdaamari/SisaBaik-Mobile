@@ -2,6 +2,7 @@ import 'react-native-url-polyfill/auto';
 
 import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -19,7 +20,7 @@ const storage = {
 // shortcut: sesi disimpan di SecureStore; jika sesi tumbuh melewati batas Android (~2 KB), pindah ke enkripsi AsyncStorage.
 export const supabase = createClient(url, anonKey, {
   auth: {
-    storage,
+    ...(Platform.OS !== 'web' && { storage }),
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,

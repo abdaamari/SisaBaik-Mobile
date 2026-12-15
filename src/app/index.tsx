@@ -19,6 +19,7 @@ export default function Index() {
   if (status === 'signedIn' && profile) {
     return <Redirect href={ROLE_HOME[profile.role]} />;
   }
+  if (status === 'no-profile') return <Redirect href="/complete-profile" />;
 
   return <Redirect href="/landing" />;
 }

@@ -1,20 +1,21 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { fontFamily, Spacing } from '@/constants/theme';
+import { AccountHeader, accountStyles } from '@/components/account-header';
+import { PrimaryButton, TextField } from '@/components/form';
+import { GoogleSignIn } from '@/components/google-sign-in';
+import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
 
@@ -43,6 +44,7 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  if (status === 'no-profile') return <Redirect href="/complete-profile" />;
   if (status === 'signedIn' && profile) {
     return <Redirect href={ROLE_HOME[profile.role]} />;
   }
@@ -68,117 +70,75 @@ export default function Login() {
         style={styles.safe}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Pressable
-            onPress={() => router.replace('/landing')}
-            accessibilityRole="button"
-            accessibilityLabel="Kembali ke beranda"
-            style={styles.back}
-          >
-            <Ionicons name="arrow-back-outline" size={22} color={theme.text} />
-          </Pressable>
-
-          <View style={styles.brand}>
-            <View style={[styles.mark, { backgroundColor: theme.primary }]}>
-              <Ionicons name="leaf" size={22} color={theme.primaryForeground} />
-            </View>
-            <Text style={[styles.wordmark, { color: theme.text }]}>SisaBaik</Text>
-          </View>
+        <ScrollView
+          contentContainerStyle={[accountStyles.content, styles.content]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <AccountHeader />
 
           <View style={styles.header}>
-            <Text style={[styles.title, { color: theme.text }]}>Selamat datang kembali</Text>
+            <Text accessibilityRole="header" style={[accountStyles.title, { color: theme.text }]}>
+              Selamat datang kembali
+            </Text>
             <Text style={[styles.description, { color: theme.textSecondary }]}>
-              Masuk untuk melanjutkan mengelola donasi makanan Anda.
+              Masuk untuk melanjutkan donasi dan penyaluran makanan bersama SisaBaik.
             </Text>
           </View>
 
-          <View style={styles.form}>
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: theme.text }]}>Email</Text>
-              <TextInput
+          <View style={[styles.authCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <GoogleSignIn onSuccess={(role) => router.replace(role ? ROLE_HOME[role] : '/complete-profile')} />
+
+            <View style={styles.fields}>
+              <TextField
+                label="Email"
                 value={email}
                 onChangeText={setEmail}
                 placeholder="nama@contoh.com"
-                placeholderTextColor={theme.textSecondary}
-                accessibilityLabel="Email"
                 autoCapitalize="none"
                 autoComplete="email"
                 autoCorrect={false}
                 keyboardType="email-address"
                 textContentType="emailAddress"
-                style={[
-                  styles.input,
-                  { color: theme.text, backgroundColor: theme.card, borderColor: theme.input },
-                ]}
               />
-            </View>
-
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: theme.text }]}>Password</Text>
-              <TextInput
+              <TextField
+                label="Password"
                 value={password}
                 onChangeText={setPassword}
                 placeholder="Masukkan password"
-                placeholderTextColor={theme.textSecondary}
-                accessibilityLabel="Password"
                 autoCapitalize="none"
                 autoComplete="current-password"
                 secureTextEntry
                 textContentType="password"
-                style={[
-                  styles.input,
-                  { color: theme.text, backgroundColor: theme.card, borderColor: theme.input },
-                ]}
+                returnKeyType="go"
+                onSubmitEditing={() => { if (!disabled) void handleSubmit(); }}
               />
+              <Pressable onPress={() => router.push('/forgot-password')} accessibilityRole="link" style={styles.linkRow}>
+                <Text style={[styles.link, { color: theme.primary }]}>Lupa password?</Text>
+              </Pressable>
             </View>
 
             {error ? (
-              <Text
-                accessibilityRole="alert"
-                style={[styles.error, { color: theme.destructiveInk, backgroundColor: theme.destructiveSoft }]}
-              >
-                {error}
-              </Text>
+              <View style={[styles.errorBox, { backgroundColor: theme.destructiveSoft }]}>
+                <Ionicons name="alert-circle" size={18} color={theme.destructiveInk} />
+                <Text accessibilityRole="alert" style={[styles.error, { color: theme.destructiveInk }]}>
+                  {error}
+                </Text>
+              </View>
             ) : null}
 
-            <Pressable
-              onPress={handleSubmit}
-              disabled={disabled}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.button,
-                {
-                  backgroundColor: theme.primary,
-                  opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
-                },
-              ]}
-            >
-              {submitting ? (
-                <ActivityIndicator color={theme.primaryForeground} />
-              ) : (
-                <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Masuk</Text>
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() => router.push('/forgot-password')}
-              accessibilityRole="link"
-              style={styles.linkRow}
-            >
-              <Text style={[styles.link, { color: theme.text }]}>Lupa password?</Text>
-            </Pressable>
-
-            <Text style={[styles.footer, { color: theme.textSecondary }]}>
-              Belum punya akun?{' '}
-              <Text
-                accessibilityRole="link"
-                onPress={() => router.push('/register')}
-                style={[styles.link, { color: theme.text }]}
-              >
-                Daftar
-              </Text>
-            </Text>
+            <PrimaryButton label="Masuk" onPress={handleSubmit} disabled={disabled} loading={submitting} />
           </View>
+
+          <Text style={[styles.footer, { color: theme.textSecondary }]}>
+            Belum punya akun?{' '}
+            <Text
+              accessibilityRole="link"
+              onPress={() => router.push('/register')}
+              style={[styles.link, { color: theme.primary }]}
+            >
+              Daftar gratis
+            </Text>
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -186,103 +146,32 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
+  safe: { flex: 1 },
+  content: { flexGrow: 1, justifyContent: 'center' },
+  header: { gap: Spacing.two, marginTop: Spacing.one },
+  description: { fontFamily, fontSize: 15, lineHeight: 22 },
+  authCard: {
+    borderRadius: Theme.radiusXL,
+    borderWidth: 1,
+    padding: 18,
+    gap: 16,
+    boxShadow: '0 8px 24px rgba(18, 52, 114, 0.06)',
   },
-  content: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  brand: {
+  fields: { gap: 14 },
+  errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two,
+    gap: 8,
+    borderRadius: 14,
+    padding: 12,
   },
-  back: {
-    alignSelf: 'flex-start',
-    padding: Spacing.two,
-    marginLeft: -Spacing.two,
-  },
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  wordmark: {
-    fontFamily,
-    fontSize: 24,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-  },
-  header: {
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  title: {
-    fontFamily,
-    fontSize: 32,
-    lineHeight: 38,
-    fontWeight: '800',
-    letterSpacing: -0.6,
-  },
-  description: {
-    fontFamily,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  form: {
-    gap: Spacing.three,
-    marginTop: Spacing.four,
-  },
-  field: {
-    gap: Spacing.two,
-  },
-  label: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  input: {
-    fontFamily,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.three,
-    fontSize: 16,
-  },
-  error: {
-    fontFamily,
-    borderRadius: 12,
-    padding: Spacing.three,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  button: {
-    borderRadius: 999,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-  },
-  buttonLabel: {
-    fontFamily,
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  error: { flex: 1, fontFamily: jakartaFont('semibold'), fontSize: 13.5, lineHeight: 19 },
   linkRow: {
-    alignSelf: 'center',
-    padding: Spacing.two,
+    alignSelf: 'flex-end',
+    justifyContent: 'center',
+    minHeight: 38,
+    marginVertical: -6,
   },
-  link: {
-    fontFamily,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  footer: {
-    fontFamily,
-    fontSize: 14,
-    textAlign: 'center',
-  },
+  link: { fontFamily: jakartaFont('bold'), fontSize: 14 },
+  footer: { fontFamily, fontSize: 14, textAlign: 'center', marginTop: 4 },
 });

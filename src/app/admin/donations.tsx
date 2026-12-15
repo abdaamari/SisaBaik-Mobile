@@ -1,79 +1,304 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Card, Screen } from '@/components/screen';
-import { fontFamily, Spacing, type ThemeColor } from '@/constants/theme';
+import { SearchField } from '@/components/form';
+import { Pagination } from '@/components/pagination';
+import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
+import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { STATUS_LABEL, type DonationStatus } from '@/lib/donations';
+import { searchFilter } from '@/lib/feature-rules';
 import { supabase } from '@/lib/supabase';
 
-type Row = { id: string; food_name: string; category: string; quantity: number; unit: string; status: DonationStatus; created_at: string; profiles: { organization_name: string } | null };
+type Row = {
+  id: string;
+  food_name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  status: DonationStatus;
+  created_at: string;
+  image_url: string | null;
+  profiles: { organization_name: string } | null;
+};
 
-const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor }> = {
-  available: { bg: 'secondary', ink: 'text' },
-  claimed: { bg: 'soonSoft', ink: 'soonInk' },
-  delivered: { bg: 'muted', ink: 'textSecondary' },
-  cancelled: { bg: 'urgentSoft', ink: 'urgentInk' },
+const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function formatDateTime(value: string) {
+  return dateTimeFormat.format(new Date(value));
+}
+
+const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
+  available: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
+  claimed: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
+  delivered: { bg: 'secondary', ink: 'secondaryForeground', dot: 'primary' },
+  cancelled: { bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
 export default function AdminDonations() {
+  const params = useLocalSearchParams<{ status?: string }>();
+  return <DonationsList key={params.status ?? 'all'} status={params.status} />;
+}
+
+function DonationsList({ status }: { status?: string }) {
   const theme = useTheme();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<DonationStatus | 'all'>(
+    ['available', 'claimed', 'delivered', 'cancelled'].includes(status ?? '') ? (status as DonationStatus) : 'all'
+  );
+  const [search, setSearch] = useState('');
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('donations')
-      .select('id, food_name, category, quantity, unit, status, created_at, profiles!donations_provider_id_fkey(organization_name)')
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) {
-      console.warn('Gagal memuat donasi:', error.message);
-      return;
-    }
-    setRows((data ?? []) as unknown as Row[]);
-  }, []);
+  const { data, loading, refreshing, error: loadError, refresh: handleRefresh } = useLoad(
+    useCallback(
+      async (signal: AbortSignal) => {
+        let query = supabase
+          .from('donations')
+          .select(
+            'id, food_name, category, quantity, unit, status, created_at, image_url, profiles!donations_provider_id_fkey(organization_name), matching_provider:profiles!donations_provider_id_fkey()',
+            { count: 'exact' }
+          )
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range((page - 1) * 20, page * 20 - 1);
+        if (statusFilter !== 'all') query = query.eq('status', statusFilter);
+        if (search.trim()) {
+          query = query
+            .or(searchFilter(['organization_name'], search), { referencedTable: 'matching_provider' })
+            .or(`${searchFilter(['food_name'], search)},matching_provider.not.is.null`);
+        }
+        const result = await query.abortSignal(signal);
+        if (result.error) throw new Error(result.error.message);
+        return { rows: result.data as unknown as Row[], total: result.count ?? 0 };
+      },
+      [statusFilter, search, page]
+    ),
+    { rows: [] as Row[], total: 0 }
+  );
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    load().finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [load]);
+  const pending = loading && !refreshing;
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  };
+  const header = (
+    <>
+      <SearchField
+        label="Cari donasi"
+        value={search}
+        onSearch={value => { setSearch(value); setPage(1); }}
+        placeholder="Cari makanan atau penyedia..."
+      />
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+        {(['all', 'available', 'claimed', 'delivered', 'cancelled'] as const).map((item) => {
+          const selected = statusFilter === item;
+          const dotColor = item === 'all' ? undefined : theme[STATUS_TONE[item].dot];
+          return (
+            <Pressable
+              key={item}
+              onPress={() => { setStatusFilter(item); setPage(1); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              style={({ pressed }) => [
+                styles.statusTab,
+                {
+                  backgroundColor: selected ? theme.primary : theme.card,
+                  borderColor: selected ? theme.primary : theme.border,
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
+            >
+              {dotColor ? (
+                <View
+                  style={[
+                    styles.statusTabDot,
+                    { backgroundColor: selected ? theme.primaryForeground : dotColor },
+                  ]}
+                />
+              ) : null}
+              <Text
+                style={[
+                  styles.statusTabLabel,
+                  { color: selected ? theme.primaryForeground : theme.text },
+                ]}
+              >
+                {item === 'all' ? 'Semua' : STATUS_LABEL[item]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {!pending && !loadError && data.total > 0 ? (
+        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
+          Menampilkan {data.rows.length} dari {data.total} donasi
+        </Text>
+      ) : null}
+
+      {pending ? (
+        <ListSkeleton />
+      ) : loadError ? (
+        <Card>
+          <Text style={[styles.meta, { color: theme.textSecondary }]}>
+            Donasi gagal dimuat. Tarik layar untuk mencoba lagi.
+          </Text>
+        </Card>
+      ) : data.total === 0 ? (
+        <Card>
+          <View style={styles.emptyBox}>
+            <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
+              <Ionicons name="basket-outline" size={26} color={theme.primary} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada donasi</Text>
+            <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
+              Tidak ada donasi yang cocok dengan filter atau pencarian saat ini.
+            </Text>
+          </View>
+        </Card>
+      ) : null}
+    </>
+  );
 
   return (
-    <Screen title="Donasi" description="Semua donasi yang masuk ke SisaBaik." refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}>
-      {loading ? <ActivityIndicator color={theme.primary} /> : rows.length === 0 ? (
-        <Card><Text style={[styles.meta, { color: theme.textSecondary }]}>Belum ada donasi.</Text></Card>
-      ) : rows.map((row) => {
-        const tone = STATUS_TONE[row.status];
-        return (
-          <Card key={row.id}>
-            <Text style={[styles.name, { color: theme.text }]}>{row.food_name}</Text>
-            <Text style={[styles.meta, { color: theme.textSecondary }]}>{row.profiles?.organization_name ?? 'Penyedia'} · {row.category} · {row.quantity} {row.unit}</Text>
-            <Text style={[styles.meta, { color: theme.textSecondary }]}>{new Date(row.created_at).toLocaleString('id-ID')}</Text>
-            <View style={styles.badges}><Text style={[styles.badge, { backgroundColor: theme[tone.bg], color: theme[tone.ink] }]}>{STATUS_LABEL[row.status]}</Text></View>
-          </Card>
-        );
-      })}
+    <Screen
+      back
+      title="Donasi"
+      description="Pantau semua donasi yang masuk ke platform SisaBaik."
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
+      list={{
+        data: pending || loadError ? [] : data.rows,
+        ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,
+        renderItem: ({ item: row }) => {
+          const tone = STATUS_TONE[row.status];
+          return (
+            <Card key={row.id} style={styles.card}>
+              <View style={styles.cardTop}>
+                {row.image_url ? (
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={`Buka foto ${row.food_name}`}
+                    onPress={() => Linking.openURL(row.image_url!)}
+                  >
+                    <Image source={row.image_url} cachePolicy="memory-disk" contentFit="cover" style={styles.thumb} />
+                  </Pressable>
+                ) : (
+                  <View style={[styles.thumbPlaceholder, { backgroundColor: theme.secondary }]}>
+                    <Ionicons name="restaurant-outline" size={24} color={theme.primary} />
+                  </View>
+                )}
+
+                <View style={styles.copy}>
+                  <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
+                    {row.food_name}
+                  </Text>
+                  <View style={styles.providerRow}>
+                    <Ionicons name="storefront-outline" size={13.5} color={theme.primary} />
+                    <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>
+                      {row.profiles?.organization_name ?? 'Penyedia'}
+                    </Text>
+                  </View>
+                  <View style={styles.pillsRow}>
+                    <View style={[styles.statusPill, { backgroundColor: theme[tone.bg] }]}>
+                      <View style={[styles.statusDot, { backgroundColor: theme[tone.dot] }]} />
+                      <Text style={[styles.statusText, { color: theme[tone.ink] }]}>
+                        {STATUS_LABEL[row.status]}
+                      </Text>
+                    </View>
+                    <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
+                      <Text style={[styles.infoPillText, { color: theme.textSecondary }]}>{row.category}</Text>
+                    </View>
+                    <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
+                      <Text style={[styles.infoPillText, { color: theme.text }]}>
+                        {row.quantity} {row.unit}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              </View>
+
+              <View style={[styles.cardFooter, { borderTopColor: theme.border }]}>
+                <View style={styles.timeRow}>
+                  <Ionicons name="time-outline" size={13.5} color={theme.textSecondary} />
+                  <Text style={[styles.timeText, { color: theme.textSecondary }]}>
+                    {formatDateTime(row.created_at)}
+                  </Text>
+                </View>
+                {row.image_url ? (
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => Linking.openURL(row.image_url!)}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+                  >
+                    <Text style={[styles.photoLink, { color: theme.primary }]}>Lihat foto</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </Card>
+          );
+        },
+      }}
+    >
+      {header}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  name: { fontFamily, fontSize: 17, fontWeight: '700' },
-  meta: { fontFamily, fontSize: 14, lineHeight: 20 },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  badge: { fontFamily, borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, fontSize: 12, fontWeight: '700', overflow: 'hidden' },
+  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  statusTabDot: { width: 7, height: 7, borderRadius: 4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+
+  card: { padding: 14, gap: 11 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  thumb: { width: 68, height: 68, borderRadius: 15 },
+  thumbPlaceholder: { width: 68, height: 68, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  copy: { flex: 1, gap: 5 },
+  name: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.3 },
+  providerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  meta: { flex: 1, fontFamily, fontSize: 13 },
+  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 1 },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8.5,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  infoPill: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999 },
+  infoPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
+  cardFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  timeRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  timeText: { fontFamily, fontSize: 12 },
+  photoLink: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
+
+  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  emptyTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16 },
+  emptyBody: { fontFamily, fontSize: 13.5, lineHeight: 20, textAlign: 'center', maxWidth: 280 },
 });

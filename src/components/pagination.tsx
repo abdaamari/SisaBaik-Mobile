@@ -1,0 +1,29 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { jakartaFont } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+export function Pagination({ page, total, size = 20, onChange }: {
+  page: number; total: number; size?: number; onChange: (page: number) => void;
+}) {
+  const theme = useTheme();
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (pages === 1 && page === 1) return null;
+  return (
+    <View style={styles.row}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Halaman sebelumnya" disabled={page <= 1} onPress={() => onChange(page - 1)} style={[styles.button, { backgroundColor: theme.secondary, opacity: page <= 1 ? 0.45 : 1 }]}>
+        <Ionicons name="chevron-back" size={20} color={theme.primary} />
+      </Pressable>
+      <Text style={[styles.text, { color: theme.textSecondary }]}>{page} / {pages} · {total} data</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Halaman berikutnya" disabled={page >= pages} onPress={() => onChange(page + 1)} style={[styles.button, { backgroundColor: theme.secondary, opacity: page >= pages ? 0.45 : 1 }]}>
+        <Ionicons name="chevron-forward" size={20} color={theme.primary} />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  text: { flexShrink: 1, textAlign: 'center', fontFamily: jakartaFont('semibold'), fontSize: 14 },
+});

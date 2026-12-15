@@ -1,26 +1,31 @@
-/**
- * Token visual mobile mengikuti CSS variable di web (src/app/globals.css).
- */
-
 import '@/global.css';
 
 import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#082A33',
-    background: '#F0FCFE',
-    textSecondary: '#2D6A7A',
+    text: '#142844',
+    foreground: '#102748',
+    background: '#F6F9FF',
+    textSecondary: '#52647C',
+    mutedForeground: '#52647C',
     card: '#FFFFFF',
-    primary: '#71C9CE',
-    primaryForeground: '#04232B',
-    secondary: '#CBF1F5',
-    muted: '#E3FDFD',
-    border: '#BFE8EE',
-    input: '#A6E3E9',
+    primary: '#185DDC',
+    primaryForeground: '#FFFFFF',
+    secondary: '#DFECFF',
+    secondaryForeground: '#134DAF',
+    muted: '#EDF3FB',
+    accent: '#FFEBB7',
+    accentForeground: '#593E0B',
+    border: '#DCE5F2',
+    input: '#C5D3E6',
+    ring: '#185DDC',
     destructive: '#C22F17',
     destructiveSoft: '#FDE4DE',
     destructiveInk: '#B32A14',
+    fresh: '#218D50',
+    freshSoft: '#E2F6E9',
+    freshInk: '#12663A',
     soon: '#F2B01E',
     soonSoft: '#FDF0CF',
     soonInk: '#7A4F00',
@@ -29,19 +34,28 @@ export const Colors = {
     urgentInk: '#B32A14',
   },
   dark: {
-    text: '#DFF9FB',
-    background: '#030B10',
-    textSecondary: '#7FD4E0',
-    card: '#0A1E28',
-    primary: '#71C9CE',
-    primaryForeground: '#030B10',
-    secondary: '#153A46',
-    muted: '#153A46',
-    border: '#1E4A5A',
-    input: '#2D6A7A',
+    text: '#EEF5FF',
+    foreground: '#F5F9FF',
+    background: '#0B1629',
+    textSecondary: '#B4C5DC',
+    mutedForeground: '#B4C5DC',
+    card: '#14243D',
+    primary: '#84B8FF',
+    primaryForeground: '#071D3E',
+    secondary: '#1E3962',
+    secondaryForeground: '#C3DDFF',
+    muted: '#1A3050',
+    accent: '#493817',
+    accentForeground: '#FFE7A9',
+    border: '#2C4263',
+    input: '#4E668B',
+    ring: '#84B8FF',
     destructive: '#FF7A62',
     destructiveSoft: '#3D1812',
     destructiveInk: '#FF9A86',
+    fresh: '#81DB9F',
+    freshSoft: '#1E4830',
+    freshInk: '#ACF0BE',
     soon: '#F5B93A',
     soonSoft: '#3A2D0C',
     soonInk: '#F5C96A',
@@ -53,7 +67,21 @@ export const Colors = {
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
-export const fontFamily = 'PlusJakartaSans';
+export const Theme = {
+  radius: 14,
+  radiusXL: 22,
+} as const;
+
+export const fontFamily = 'PlusJakartaSans_400Regular';
+
+export function jakartaFont(weight: 'regular' | 'semibold' | 'bold' | 'extrabold' = 'regular') {
+  return {
+    regular: 'PlusJakartaSans_400Regular',
+    semibold: 'PlusJakartaSans_600SemiBold',
+    bold: 'PlusJakartaSans_700Bold',
+    extrabold: 'PlusJakartaSans_800ExtraBold',
+  }[weight];
+}
 
 export const Fonts = Platform.select({
   ios: {

@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { AppState } from 'react-native';
+import { Alert, AppState } from 'react-native';
 
 import { supabase } from './supabase';
 
@@ -27,6 +27,8 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 export type Profile = {
+  username: string | null;
+  avatar_url: string | null;
   role: Role;
   full_name: string | null;
   organization_name: string;
@@ -38,7 +40,7 @@ export type Profile = {
 };
 
 const PROFILE_COLUMNS =
-  'role, full_name, organization_name, organization_type, phone, address, is_verified, points';
+  'username, avatar_url, role, full_name, organization_name, organization_type, phone, address, is_verified, points';
 
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'no-profile';
 
@@ -60,17 +62,27 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [initialized, setInitialized] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [profileMissing, setProfileMissing] = useState(false);
+  const [profileResult, setProfileResult] = useState<{ userId: string; profile: Profile | null } | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    let active = true;
+    let receivedEvent = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active || receivedEvent) return;
       setSession(data.session);
+      setInitialized(true);
+    }).catch(error => {
+      if (!active || receivedEvent) return;
+      console.warn('Gagal memulihkan sesi:', error instanceof Error ? error.message : 'Coba masuk kembali.');
       setInitialized(true);
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (!active) return;
+      receivedEvent = true;
+      if (!next) setProfileResult(null);
       setSession(next);
+      setInitialized(true);
     });
 
     const appState = AppState.addEventListener('change', (state) => {
@@ -79,31 +91,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     return () => {
+      active = false;
       subscription.unsubscribe();
       appState.remove();
     };
   }, []);
 
   const userId = session?.user.id;
+  const profile = profileResult?.userId === userId ? profileResult?.profile ?? null : null;
+  const profileMissing = !!userId && profileResult?.userId === userId && !profileResult.profile;
 
   useEffect(() => {
-    if (!userId) {
-      setProfile(null);
-      setProfileMissing(false);
-      return;
-    }
+    if (!userId) return;
 
     let active = true;
-    fetchProfile(userId)
-      .then(({ data, error }) => {
-        if (!active) return;
-        setProfile(data as Profile | null);
-        setProfileMissing(!data);
-        if (error) console.warn('Gagal memuat profil:', error.message);
-      });
+    let request = 0;
+    const load = async () => {
+      const current = ++request;
+      try {
+        const { data, error } = await fetchProfile(userId);
+        if (!active || current !== request) return;
+        if (error && error.code !== 'PGRST116') throw new Error(error.message);
+        setProfileResult({ userId, profile: data as Profile | null });
+      } catch (error) {
+        if (active && current === request) Alert.alert('Gagal memuat profil', error instanceof Error ? error.message : 'Periksa koneksi internet.', [
+          { text: 'Tutup', style: 'cancel' },
+          { text: 'Coba lagi', onPress: () => { void load(); } },
+        ]);
+      }
+    };
+    void load();
+    const channel = supabase.channel(`mobile-profile:${userId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, load)
+      .subscribe();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') void load(); });
 
     return () => {
       active = false;
+      listener.remove();
+      void supabase.removeChannel(channel);
     };
   }, [userId]);
 
@@ -125,13 +151,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   }, []);
 
   const refreshProfile = useCallback(async () => {
     if (!userId) return;
-    const { data } = await fetchProfile(userId);
-    if (data) setProfile(data as Profile);
+    const { data, error } = await fetchProfile(userId);
+    if (error) throw new Error(error.message);
+    if (data) setProfileResult({ userId, profile: data as Profile });
   }, [userId]);
 
   const value = useMemo<AuthContextValue>(() => {
