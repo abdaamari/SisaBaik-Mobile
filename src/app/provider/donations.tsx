@@ -213,15 +213,13 @@ function DonationsList({ status }: { status?: string }) {
       setExpiryHours(4);
       setShowForm(false);
       await load();
-      await refreshProfile().catch(() =>
-        Alert.alert(
-          pick('Donasi tersimpan', 'Donation saved'),
-          pick('Saldo poin akan diperbarui saat profil dimuat ulang.', 'Your points balance will update when your profile refreshes.')
-        )
-      );
+      await refreshProfile().catch(() => {});
       toast.show({
         title: pick('Donasi berhasil dibuat', 'Donation created'),
-        message: pick('Anda mendapatkan +10 poin kebaikan.', 'You earned +10 kindness points.'),
+        message: pick(
+          '+10 poin akan masuk otomatis setelah donasi selesai disalurkan.',
+          '+10 points will be credited automatically once delivered.'
+        ),
       });
     } catch (error) {
       if (uploadedPath) {

@@ -273,8 +273,8 @@ export default function ProviderRewards() {
             icon: 'sparkles-outline' as const,
             title: pick('Belum ada riwayat poin', 'No points history yet'),
             body: pick(
-              'Catat donasi makanan untuk mulai mengumpulkan poin kebaikan.',
-              'Log a food donation to start earning kindness points.'
+              'Salurkan donasi makanan hingga selesai untuk mulai mengumpulkan poin kebaikan.',
+              'Deliver a food donation to start earning kindness points.'
             ),
           };
 
@@ -554,7 +554,7 @@ export default function ProviderRewards() {
                 <Text style={styles.walletUnit}>{pick('poin', 'pts')}</Text>
               </View>
               <Text style={styles.walletHint}>
-                {pick('+10 poin setiap donasi berhasil dicatat', '+10 points for every donation logged')}
+                {pick('+10 poin setiap donasi selesai disalurkan', '+10 points for every delivered donation')}
               </Text>
             </View>
 

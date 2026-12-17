@@ -535,7 +535,7 @@ function SlideArtwork({ id }: { id: Slide['id'] }) {
         <View style={[styles.pointsStrip, { backgroundColor: theme.primary }]}>
           <Ionicons name="sparkles" size={16} color="#FFEBB7" />
           <Text style={[styles.pointsStripText, { color: theme.primaryForeground }]}>
-            {pick('+10 poin kebaikan di setiap donasi', '+10 goodness points per donation')}
+            {pick('+10 poin di setiap donasi tersalurkan', '+10 points per delivered donation')}
           </Text>
         </View>
       </View>
@@ -591,8 +591,8 @@ export default function Onboarding() {
         badgeIcon: 'sparkles',
         title: pick('Raih poin, kurangi limbah pangan.', 'Earn points, cut food waste.'),
         body: pick(
-          'Setiap donasi memberi poin kebaikan yang bisa ditukar hadiah sekaligus mencegah emisi CO₂ dari sampah makanan.',
-          'Every donation earns points redeemable for rewards while preventing CO₂ emissions from food waste.'
+          'Setiap donasi yang tersalurkan memberi poin kebaikan yang bisa ditukar hadiah sekaligus mencegah emisi CO₂ dari sampah makanan.',
+          'Every delivered donation earns points redeemable for rewards while preventing CO₂ emissions from food waste.'
         ),
       },
     ],
