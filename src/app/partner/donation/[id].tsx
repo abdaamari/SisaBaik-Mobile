@@ -330,6 +330,26 @@ export default function PartnerDonationDetail() {
               <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>{item.label}</Text>
               <Text style={[styles.infoValue, { color: theme.text }]}>{item.value}</Text>
             </View>
+            {item.icon === 'storefront-outline' && donation.status !== 'cancelled' ? (
+              <SpringPressable
+                onPress={openChat}
+                disabled={busy || !profile?.is_verified}
+                scaleTo={0.93}
+                accessibilityRole="button"
+                style={[
+                  styles.inlineChatPill,
+                  {
+                    backgroundColor: theme.secondary,
+                    opacity: busy || !profile?.is_verified ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={14} color={theme.primary} />
+                <Text style={[styles.inlineChatText, { color: theme.primary }]}>
+                  {pick('Chat', 'Chat')}
+                </Text>
+              </SpringPressable>
+            ) : null}
           </View>
         ))}
       </Card>
@@ -448,59 +468,40 @@ export default function PartnerDonationDetail() {
 
       {/* Actions */}
       <View style={styles.actionsGroup}>
-        <SpringPressable
-          disabled={busy || !claimable}
-          scaleTo={0.96}
-          haptic="impact"
-          onPress={() => setConfirmingClaim(true)}
-          accessibilityRole="button"
-          style={[
-            styles.primaryAction,
-            {
-              backgroundColor: claimable ? theme.primary : theme.muted,
-              opacity: busy ? 0.6 : 1,
-            },
-          ]}
-        >
-          {busy ? (
-            <ActivityIndicator color={theme.primaryForeground} size="small" />
-          ) : (
-            <>
-              <Ionicons
-                name="bag-check-outline"
-                size={19}
-                color={claimable ? theme.primaryForeground : theme.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.primaryActionText,
-                  { color: claimable ? theme.primaryForeground : theme.textSecondary },
-                ]}
-              >
-                {pick('Klaim donasi', 'Claim donation')}
-              </Text>
-            </>
-          )}
-        </SpringPressable>
-
-        {!['cancelled', 'delivered'].includes(donation.status) ? (
+        {donation.status === 'available' ? (
           <SpringPressable
-            onPress={openChat}
-            disabled={busy || !profile?.is_verified}
+            disabled={busy || !claimable}
+            scaleTo={0.96}
+            haptic="impact"
+            onPress={() => setConfirmingClaim(true)}
             accessibilityRole="button"
             style={[
-              styles.outlineAction,
+              styles.primaryAction,
               {
-                borderColor: theme.border,
-                backgroundColor: theme.card,
-                opacity: busy || !profile?.is_verified ? 0.5 : 1,
+                backgroundColor: claimable ? theme.primary : theme.muted,
+                opacity: busy ? 0.6 : 1,
               },
             ]}
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={18} color={theme.primary} />
-            <Text style={[styles.outlineActionText, { color: theme.primary }]}>
-              {pick('Hubungi penyedia', 'Contact provider')}
-            </Text>
+            {busy ? (
+              <ActivityIndicator color={theme.primaryForeground} size="small" />
+            ) : (
+              <>
+                <Ionicons
+                  name="bag-check-outline"
+                  size={19}
+                  color={claimable ? theme.primaryForeground : theme.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.primaryActionText,
+                    { color: claimable ? theme.primaryForeground : theme.textSecondary },
+                  ]}
+                >
+                  {pick('Klaim donasi', 'Claim donation')}
+                </Text>
+              </>
+            )}
           </SpringPressable>
         ) : null}
 
@@ -626,6 +627,15 @@ const styles = StyleSheet.create({
   infoCopy: { flex: 1, gap: 2 },
   infoLabel: { fontFamily, fontSize: 12 },
   infoValue: { fontFamily: jakartaFont('semibold'), fontSize: 14.5, lineHeight: 20 },
+  inlineChatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+  },
+  inlineChatText: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   section: { fontFamily: jakartaFont('extrabold'), fontSize: 17, letterSpacing: -0.3 },

@@ -35,6 +35,7 @@ import { type Donation, type DonationStatus } from "@/lib/donations";
 import { hapticSelection } from "@/lib/haptics";
 import { statusLabel, unitLabel, useLanguage, type Language } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
+import { BrandMark } from "./brand";
 import { Coin3D } from "./coin-3d";
 import { Freshness } from "./freshness";
 import { HeroCard, HeroGlassStrip } from "./hero-card";
@@ -1135,7 +1136,11 @@ export function Dashboard() {
                 <View
                   style={[styles.quickIconBox, { backgroundColor: tone.bg }]}
                 >
-                  <Ionicons name={action.icon} size={23} color={tone.ink} />
+                  {action.icon === "basket" || action.icon === "basket-outline" ? (
+                    <BrandMark size={24} color={tone.ink} heartColor={tone.bg} />
+                  ) : (
+                    <Ionicons name={action.icon} size={23} color={tone.ink} />
+                  )}
                 </View>
                 <Text
                   style={[styles.quickLabel, { color: theme.text }]}
@@ -1182,7 +1187,7 @@ export function Dashboard() {
           <View
             style={[styles.emptyIconBox, { backgroundColor: theme.secondary }]}
           >
-            <Ionicons name="basket-outline" size={28} color={theme.primary} />
+            <BrandMark size={30} color={theme.primary} heartColor={theme.secondary} />
           </View>
           <Text style={[styles.emptyTitle, { color: theme.text }]}>
             {pick("Belum ada donasi", "No donations yet")}
@@ -1283,118 +1288,166 @@ export function Dashboard() {
         </View>
       ) : null}
 
-      {/* Environmental Impact Tracker with SVG Progress Ring */}
-      <View
-        style={[
-          styles.impactCard,
-          { backgroundColor: theme.card, borderColor: theme.border },
-        ]}
+      {/* Environmental Impact Tracker + Leaderboard Entry */}
+      <ScalePressable
+        onPress={() => router.push("/leaderboard")}
+        scaleTo={0.975}
+        accessibilityLabel={pick(
+          "Dampak lingkungan. Ketuk untuk membuka papan peringkat pahlawan pangan",
+          "Eco impact. Tap to open the food hero leaderboard",
+        )}
       >
-        <View style={styles.impactRingWrap}>
-          <Svg width={86} height={86} viewBox="0 0 86 86">
-            <Defs>
-              <LinearGradient id="ecoRingGrad" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0%" stopColor="#22C55E" />
-                <Stop offset="100%" stopColor={theme.primary} />
-              </LinearGradient>
-            </Defs>
-            <Circle
-              cx={43}
-              cy={43}
-              r={ringRadius}
-              stroke={theme.muted}
-              strokeWidth={8}
-              fill="none"
-            />
-            <Circle
-              cx={43}
-              cy={43}
-              r={ringRadius}
-              stroke="url(#ecoRingGrad)"
-              strokeWidth={8}
-              strokeDasharray={`${ringCircumference} ${ringCircumference}`}
-              strokeDashoffset={
-                loading && !refreshing ? ringCircumference : ringOffset
-              }
-              strokeLinecap="round"
-              fill="none"
-              transform="rotate(-90 43 43)"
-            />
-          </Svg>
-          <View pointerEvents="none" style={styles.impactRingCenter}>
-            <Ionicons name="leaf" size={13} color={theme.fresh} />
-            <Text style={[styles.impactRingPct, { color: theme.text }]}>
-              {loading && !refreshing ? "—" : `${impactPercent}%`}
-            </Text>
+        <View
+          style={[
+            styles.impactCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <View style={styles.impactMainRow}>
+            <View style={styles.impactRingWrap}>
+              <Svg width={86} height={86} viewBox="0 0 86 86">
+                <Defs>
+                  <LinearGradient id="ecoRingGrad" x1="0" y1="0" x2="1" y2="1">
+                    <Stop offset="0%" stopColor="#22C55E" />
+                    <Stop offset="100%" stopColor={theme.primary} />
+                  </LinearGradient>
+                </Defs>
+                <Circle
+                  cx={43}
+                  cy={43}
+                  r={ringRadius}
+                  stroke={theme.muted}
+                  strokeWidth={8}
+                  fill="none"
+                />
+                <Circle
+                  cx={43}
+                  cy={43}
+                  r={ringRadius}
+                  stroke="url(#ecoRingGrad)"
+                  strokeWidth={8}
+                  strokeDasharray={`${ringCircumference} ${ringCircumference}`}
+                  strokeDashoffset={
+                    loading && !refreshing ? ringCircumference : ringOffset
+                  }
+                  strokeLinecap="round"
+                  fill="none"
+                  transform="rotate(-90 43 43)"
+                />
+              </Svg>
+              <View pointerEvents="none" style={styles.impactRingCenter}>
+                <Ionicons name="leaf" size={13} color={theme.fresh} />
+                <Text style={[styles.impactRingPct, { color: theme.text }]}>
+                  {loading && !refreshing ? "—" : `${impactPercent}%`}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.impactRight}>
+              <View style={styles.impactTopLine}>
+                <Text
+                  style={[styles.impactTitle, { color: theme.text }]}
+                  numberOfLines={1}
+                >
+                  {pick("Dampak lingkungan", "Eco impact")}
+                </Text>
+                <View
+                  style={[
+                    styles.impactTargetPill,
+                    { backgroundColor: theme.freshSoft },
+                  ]}
+                >
+                  <Text
+                    style={[styles.impactTargetText, { color: theme.freshInk }]}
+                  >
+                    {loading && !refreshing
+                      ? "—"
+                      : `${data.savedUnits}/${impactTarget}`}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.impactMetrics}>
+                <View
+                  style={[styles.impactBox, { backgroundColor: theme.freshSoft }]}
+                >
+                  <Text
+                    style={[styles.impactValue, { color: theme.freshInk }]}
+                    numberOfLines={1}
+                  >
+                    {loading && !refreshing ? "—" : data.savedUnits}
+                  </Text>
+                  <Text
+                    style={[styles.impactLabel, { color: theme.freshInk }]}
+                    numberOfLines={1}
+                  >
+                    {pick("Porsi", "Portions")}
+                  </Text>
+                </View>
+                <View
+                  style={[styles.impactBox, { backgroundColor: theme.secondary }]}
+                >
+                  <Text
+                    style={[
+                      styles.impactValue,
+                      { color: theme.secondaryForeground },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {loading && !refreshing ? "—" : co2Label}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.impactLabel,
+                      { color: theme.secondaryForeground },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {pick("CO₂ dicegah", "CO₂ saved")}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          <View
+            style={[
+              styles.impactLeaderboardBar,
+              {
+                backgroundColor: theme.soonSoft,
+                borderColor: isDark
+                  ? "rgba(253, 224, 71, 0.22)"
+                  : "rgba(217, 119, 6, 0.18)",
+              },
+            ]}
+          >
+            <View style={styles.impactLeaderboardLeft}>
+              <Ionicons name="trophy" size={14} color={theme.soonInk} />
+              <Text
+                style={[styles.impactLeaderboardText, { color: theme.soonInk }]}
+                numberOfLines={1}
+              >
+                {pick(
+                  "Papan Peringkat Pahlawan Pangan",
+                  "Food Hero Leaderboard",
+                )}
+              </Text>
+            </View>
+            <View style={styles.impactLeaderboardRight}>
+              <Text
+                style={[styles.impactLeaderboardCta, { color: theme.soonInk }]}
+              >
+                {pick("Peringkat", "Rankings")}
+              </Text>
+              <Ionicons
+                name="chevron-forward"
+                size={14}
+                color={theme.soonInk}
+              />
+            </View>
           </View>
         </View>
-
-        <View style={styles.impactRight}>
-          <View style={styles.impactTopLine}>
-            <Text
-              style={[styles.impactTitle, { color: theme.text }]}
-              numberOfLines={1}
-            >
-              {pick("Dampak lingkungan", "Eco impact")}
-            </Text>
-            <View
-              style={[
-                styles.impactTargetPill,
-                { backgroundColor: theme.freshSoft },
-              ]}
-            >
-              <Text
-                style={[styles.impactTargetText, { color: theme.freshInk }]}
-              >
-                {loading && !refreshing
-                  ? "—"
-                  : `${data.savedUnits}/${impactTarget}`}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.impactMetrics}>
-            <View
-              style={[styles.impactBox, { backgroundColor: theme.freshSoft }]}
-            >
-              <Text
-                style={[styles.impactValue, { color: theme.freshInk }]}
-                numberOfLines={1}
-              >
-                {loading && !refreshing ? "—" : data.savedUnits}
-              </Text>
-              <Text
-                style={[styles.impactLabel, { color: theme.freshInk }]}
-                numberOfLines={1}
-              >
-                {pick("Porsi", "Portions")}
-              </Text>
-            </View>
-            <View
-              style={[styles.impactBox, { backgroundColor: theme.secondary }]}
-            >
-              <Text
-                style={[
-                  styles.impactValue,
-                  { color: theme.secondaryForeground },
-                ]}
-                numberOfLines={1}
-              >
-                {loading && !refreshing ? "—" : co2Label}
-              </Text>
-              <Text
-                style={[
-                  styles.impactLabel,
-                  { color: theme.secondaryForeground },
-                ]}
-                numberOfLines={1}
-              >
-                {pick("CO₂ dicegah", "CO₂ saved")}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </View>
+      </ScalePressable>
 
       {/* Compact Activity Summary */}
       <View style={styles.sectionHeader}>
@@ -1441,7 +1494,11 @@ export function Dashboard() {
                   <View
                     style={[styles.statMiniIcon, { backgroundColor: tone.bg }]}
                   >
-                    <Ionicons name={item.icon} size={15} color={tone.ink} />
+                    {item.icon === "basket" || item.icon === "basket-outline" ? (
+                      <BrandMark size={16} color={tone.ink} heartColor={tone.bg} />
+                    ) : (
+                      <Ionicons name={item.icon} size={15} color={tone.ink} />
+                    )}
                   </View>
                   <Text
                     style={[styles.statCellValue, { color: theme.text }]}
@@ -1924,13 +1981,48 @@ const styles = StyleSheet.create({
 
   /* Environmental Impact Tracker */
   impactCard: {
-    flexDirection: "row",
-    alignItems: "center",
     borderRadius: Theme.radiusXL,
     borderWidth: 1,
     padding: 14,
-    gap: 14,
+    gap: 11,
     boxShadow: "0 4px 14px rgba(18, 52, 114, 0.04)",
+  },
+  impactMainRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+  },
+  impactLeaderboardBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  impactLeaderboardLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    minWidth: 0,
+  },
+  impactLeaderboardText: {
+    flex: 1,
+    fontFamily: jakartaFont("bold"),
+    fontSize: 12.5,
+    letterSpacing: -0.15,
+  },
+  impactLeaderboardRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  impactLeaderboardCta: {
+    fontFamily: jakartaFont("extrabold"),
+    fontSize: 12,
   },
   impactRingWrap: {
     width: 86,

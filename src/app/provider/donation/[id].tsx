@@ -275,9 +275,11 @@ export default function ProviderDonationDetail() {
     const { data, error } = await supabase
       .from('chat_threads')
       .select('id')
-      .eq('donation_id', donation.id)
+      .eq('kind', 'donation')
       .eq('provider_id', session!.user.id)
       .eq('partner_id', order.data.partner_id)
+      .order('last_message_at', { ascending: false })
+      .limit(1)
       .maybeSingle();
     if (error || !data) {
       Alert.alert(

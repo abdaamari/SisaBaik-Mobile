@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import ExpiryPicker from '@expo/ui/community/datetime-picker';
 import { searchFilter } from '@/lib/feature-rules';
+import { BrandMark } from '@/components/brand';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Freshness } from '@/components/freshness';
 import { Chip, SearchField, TextField } from '@/components/form';
@@ -915,7 +916,7 @@ function DonationsList({ status }: { status?: string }) {
             <Card>
               <View style={styles.emptyBox}>
                 <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
-                  <Ionicons name="basket-outline" size={26} color={theme.primary} />
+                  <BrandMark size={28} color={theme.primary} heartColor={theme.secondary} />
                 </View>
                 <Text style={[styles.emptyTitle, { color: theme.text }]}>
                   {search || categoryFilter !== 'Semua' || statusFilter !== 'all'

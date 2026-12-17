@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { BrandMark } from '@/components/brand';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { DonationsMap, distanceKm, formatDistance } from '@/components/donations-map';
 import { Chip as FilterChip, SearchField } from '@/components/form';
@@ -439,7 +440,7 @@ export default function PartnerDonations() {
         <Card>
           <View style={styles.emptyBox}>
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
-              <Ionicons name="basket-outline" size={26} color={theme.primary} />
+              <BrandMark size={28} color={theme.primary} heartColor={theme.secondary} />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>
               {search || category !== 'Semua'

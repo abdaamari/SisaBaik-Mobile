@@ -95,6 +95,7 @@ function OrdersList({ status }: { status?: string }) {
   ];
 
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
   const [confettiKey, setConfettiKey] = useState(0);
   const [pickupCodeInput, setPickupCodeInput] = useState('');
   const [pickupCodeError, setPickupCodeError] = useState<string | null>(null);
@@ -208,6 +209,25 @@ function OrdersList({ status }: { status?: string }) {
       );
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const openChat = async (donationId: string) => {
+    if (chatId) return;
+    setChatId(donationId);
+    try {
+      const { data, error } = await supabase.rpc('get_or_create_donation_chat', {
+        p_donation_id: donationId,
+      } as never);
+      if (error) throw error;
+      router.push({ pathname: '/partner/messages', params: { thread: String(data) } });
+    } catch (error) {
+      Alert.alert(
+        pick('Chat belum bisa dibuka', 'Unable to open chat'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
+    } finally {
+      setChatId(null);
     }
   };
 
@@ -505,72 +525,120 @@ function OrdersList({ status }: { status?: string }) {
 
               {/* Contextual Actions */}
               {isActive ? (
+                <View style={styles.actionsStack}>
+                  <View style={styles.actionsRow}>
+                    <SpringPressable
+                      disabled={busy}
+                      scaleTo={0.96}
+                      haptic="impact"
+                      onPress={() => {
+                        setPickupCodeInput('');
+                        setPickupCodeError(null);
+                        setPendingAction({
+                          order,
+                          next: order.status === 'pending' ? 'in_transit' : 'completed',
+                        });
+                      }}
+                      accessibilityRole="button"
+                      style={[
+                        styles.primaryBtn,
+                        { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 },
+                      ]}
+                    >
+                      {busy ? (
+                        <ActivityIndicator color={theme.primaryForeground} size="small" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name={order.status === 'pending' ? 'navigate-outline' : 'checkmark-done-outline'}
+                            size={16}
+                            color={theme.primaryForeground}
+                          />
+                          <Text style={[styles.btnLabel, { color: theme.primaryForeground }]}>
+                            {order.status === 'pending'
+                              ? pick('Mulai jemput', 'Start pickup')
+                              : pick('Tandai selesai', 'Mark completed')}
+                          </Text>
+                        </>
+                      )}
+                    </SpringPressable>
+
+                    <SpringPressable
+                      disabled={busy || chatId === order.donation_id}
+                      scaleTo={0.94}
+                      onPress={() => void openChat(order.donation_id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={pick('Chat penyedia', 'Chat provider')}
+                      style={[
+                        styles.chatIconBtn,
+                        {
+                          backgroundColor: theme.secondary,
+                          opacity: busy || chatId === order.donation_id ? 0.5 : 1,
+                        },
+                      ]}
+                    >
+                      {chatId === order.donation_id ? (
+                        <ActivityIndicator color={theme.primary} size="small" />
+                      ) : (
+                        <Ionicons name="chatbubble-ellipses-outline" size={18} color={theme.primary} />
+                      )}
+                    </SpringPressable>
+
+                    <SpringPressable
+                      disabled={busy}
+                      scaleTo={0.96}
+                      onPress={() => setPendingAction({ order, next: 'cancelled' })}
+                      accessibilityRole="button"
+                      style={[
+                        styles.dangerBtn,
+                        { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : 1 },
+                      ]}
+                    >
+                      <Ionicons name="close-circle-outline" size={16} color={theme.destructiveInk} />
+                      <Text style={[styles.btnLabel, { color: theme.destructiveInk }]}>
+                        {pick('Batal', 'Cancel')}
+                      </Text>
+                    </SpringPressable>
+                  </View>
+                </View>
+              ) : order.status === 'completed' ? (
                 <View style={styles.actionsRow}>
                   <SpringPressable
-                    disabled={busy}
-                    scaleTo={0.96}
-                    haptic="impact"
-                    onPress={() => {
-                      setPickupCodeInput('');
-                      setPickupCodeError(null);
-                      setPendingAction({
-                        order,
-                        next: order.status === 'pending' ? 'in_transit' : 'completed',
-                      });
-                    }}
+                    onPress={openDetail}
+                    scaleTo={0.97}
+                    accessibilityRole="button"
+                    style={[styles.reviewBtn, { flex: 1, backgroundColor: theme.secondary }]}
+                  >
+                    <Ionicons name="star-outline" size={15} color={theme.primary} />
+                    <Text style={[styles.reviewBtnText, { color: theme.primary }]}>
+                      {pick('Detail & ulasan', 'Details & review')}
+                    </Text>
+                  </SpringPressable>
+                  <SpringPressable
+                    disabled={chatId === order.donation_id}
+                    scaleTo={0.95}
+                    onPress={() => void openChat(order.donation_id)}
                     accessibilityRole="button"
                     style={[
-                      styles.primaryBtn,
-                      { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 },
+                      styles.reviewBtn,
+                      {
+                        backgroundColor: theme.muted,
+                        opacity: chatId === order.donation_id ? 0.5 : 1,
+                      },
                     ]}
                   >
-                    {busy ? (
-                      <ActivityIndicator color={theme.primaryForeground} size="small" />
+                    {chatId === order.donation_id ? (
+                      <ActivityIndicator color={theme.primary} size="small" />
                     ) : (
                       <>
-                        <Ionicons
-                          name={order.status === 'pending' ? 'navigate-outline' : 'checkmark-done-outline'}
-                          size={16}
-                          color={theme.primaryForeground}
-                        />
-                        <Text style={[styles.btnLabel, { color: theme.primaryForeground }]}>
-                          {order.status === 'pending'
-                            ? pick('Mulai jemput', 'Start pickup')
-                            : pick('Tandai selesai', 'Mark completed')}
+                        <Ionicons name="chatbubble-ellipses-outline" size={15} color={theme.primary} />
+                        <Text style={[styles.reviewBtnText, { color: theme.primary }]}>
+                          {pick('Chat', 'Chat')}
                         </Text>
                       </>
                     )}
                   </SpringPressable>
-
-                  <SpringPressable
-                    disabled={busy}
-                    scaleTo={0.96}
-                    onPress={() => setPendingAction({ order, next: 'cancelled' })}
-                    accessibilityRole="button"
-                    style={[
-                      styles.dangerBtn,
-                      { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : 1 },
-                    ]}
-                  >
-                    <Ionicons name="close-circle-outline" size={16} color={theme.destructiveInk} />
-                    <Text style={[styles.btnLabel, { color: theme.destructiveInk }]}>
-                      {pick('Batal', 'Cancel')}
-                    </Text>
-                  </SpringPressable>
                 </View>
-              ) : order.status === 'completed' ? (
-                <SpringPressable
-                  onPress={openDetail}
-                  scaleTo={0.97}
-                  accessibilityRole="button"
-                  style={[styles.reviewBtn, { backgroundColor: theme.secondary }]}
-                >
-                  <Ionicons name="star-outline" size={15} color={theme.primary} />
-                  <Text style={[styles.reviewBtnText, { color: theme.primary }]}>
-                    {pick('Lihat detail & beri ulasan', 'View details & leave review')}
-                  </Text>
-                  <Ionicons name="chevron-forward" size={15} color={theme.primary} />
-                </SpringPressable>
               ) : null}
             </Card>
           );
@@ -824,6 +892,7 @@ const styles = StyleSheet.create({
   completedMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   completedText: { fontFamily: jakartaFont('semibold'), fontSize: 12 },
 
+  actionsStack: { gap: 8 },
   actionsRow: { flexDirection: 'row', gap: 8 },
   primaryBtn: {
     flex: 1.5,
@@ -835,8 +904,15 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     paddingHorizontal: 12,
   },
+  chatIconBtn: {
+    width: 44,
+    minHeight: 42,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dangerBtn: {
-    flex: 1,
+    flex: 0.9,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

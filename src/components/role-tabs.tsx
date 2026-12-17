@@ -3,7 +3,7 @@ import {
   BottomTabBarHeightCallbackContext,
   type BottomTabBarProps,
 } from 'expo-router/js-tabs';
-import { useContext, useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   Keyboard,
   Platform,
@@ -32,6 +32,28 @@ import { hapticSelection } from '@/lib/haptics';
 const CAPSULE_HEIGHT = 64;
 const PILL_INSET_X = 3;
 const PILL_INSET_Y = 5;
+
+let tabBarHidden = false;
+const tabBarHiddenListeners = new Set<() => void>();
+
+export function setTabBarHidden(hidden: boolean) {
+  if (tabBarHidden === hidden) return;
+  tabBarHidden = hidden;
+  tabBarHiddenListeners.forEach((listener) => listener());
+}
+
+function useTabBarHidden() {
+  return useSyncExternalStore(
+    (listener) => {
+      tabBarHiddenListeners.add(listener);
+      return () => {
+        tabBarHiddenListeners.delete(listener);
+      };
+    },
+    () => tabBarHidden,
+    () => false
+  );
+}
 
 export function useKeyboardVisible() {
   const [visible, setVisible] = useState(false);
@@ -162,11 +184,12 @@ export function FloatingGlassTabBar({
   const isDark = scheme === 'dark';
   const reducedMotion = useReducedMotion();
   const keyboardVisible = useKeyboardVisible();
+  const externallyHidden = useTabBarHidden();
   const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
 
   const focusedRoute = state.routes[state.index];
   const focusedOptions = focusedRoute ? descriptors[focusedRoute.key]?.options : undefined;
-  const hideBar = Boolean(focusedOptions?.tabBarHideOnKeyboard && keyboardVisible);
+  const hideBar = externallyHidden || Boolean(focusedOptions?.tabBarHideOnKeyboard && keyboardVisible);
 
   const visibleRoutes = useMemo(
     () =>

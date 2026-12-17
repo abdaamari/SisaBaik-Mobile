@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { DonationGallery, MealArt, Steps } from '@/components/beranda';
-import { Brand } from '@/components/brand';
+import { Brand, BrandMark } from '@/components/brand';
 import { HeroCard } from '@/components/hero-card';
 import { SpringPressable } from '@/components/spring-pressable';
 import { jakartaFont } from '@/constants/theme';
@@ -173,7 +173,7 @@ export default function Landing() {
                 onPress={() => jumpTo(1)}
                 style={[styles.cta, styles.outline, !wide && styles.compact, { borderColor: theme.primary, backgroundColor: 'transparent' }]}
               >
-                {width >= 360 ? <Ionicons name="basket-outline" size={20} color={theme.primary} /> : null}
+                {width >= 360 ? <BrandMark size={20} color={theme.primary} heartColor={theme.background} /> : null}
                 <Text style={[styles.ctaLabel, { color: theme.primary }]}>
                   {pick('Lihat Donasi', 'Browse Donations')}
                 </Text>

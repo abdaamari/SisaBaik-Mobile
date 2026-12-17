@@ -1,6 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { jakartaFont } from '@/constants/theme';
@@ -20,6 +29,27 @@ export function PhotoLightbox({
 }) {
   const insets = useSafeAreaInsets();
   const { pick } = useLanguage();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(reducedMotion ? 1 : 0.92);
+  const opacity = useSharedValue(reducedMotion ? 1 : 0);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (reducedMotion) {
+      scale.set(1);
+      opacity.set(1);
+      return;
+    }
+    scale.set(0.92);
+    opacity.set(0);
+    scale.set(withSpring(1, { damping: 16, stiffness: 260, mass: 0.78 }));
+    opacity.set(withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic) }));
+  }, [visible, reducedMotion, scale, opacity]);
+
+  const stageStyle = useAnimatedStyle(() => ({
+    opacity: opacity.get(),
+    transform: [{ scale: scale.get() }],
+  }));
 
   if (!uri) return null;
 
@@ -45,7 +75,7 @@ export function PhotoLightbox({
           </SpringPressable>
         </View>
 
-        <View pointerEvents="none" style={styles.imageStage}>
+        <Animated.View pointerEvents="none" style={[styles.imageStage, stageStyle]}>
           <Image
             source={uri}
             cachePolicy="memory-disk"
@@ -53,7 +83,7 @@ export function PhotoLightbox({
             style={styles.fullImage}
             accessibilityLabel={caption ?? pick('Foto donasi', 'Donation photo')}
           />
-        </View>
+        </Animated.View>
 
         {caption ? (
           <View style={[styles.captionWrap, { paddingBottom: Math.max(insets.bottom, 20) + 8 }]}>

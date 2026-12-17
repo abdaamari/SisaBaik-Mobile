@@ -3,6 +3,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
+import { BrandMark } from '@/components/brand';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -138,7 +139,11 @@ export default function Notifications() {
               >
                 <View style={styles.row}>
                   <View style={[styles.iconBox, { backgroundColor: bg }]}>
-                    <Ionicons name={visual.icon} size={19} color={ink} />
+                    {visual.icon === 'basket-outline' ? (
+                      <BrandMark size={20} color={ink} heartColor={bg} />
+                    ) : (
+                      <Ionicons name={visual.icon} size={19} color={ink} />
+                    )}
                   </View>
                   <View style={styles.copy}>
                     <View style={styles.titleRow}>

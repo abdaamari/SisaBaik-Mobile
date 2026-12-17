@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
+import { BrandMark } from '@/components/brand';
 import { useTheme } from '@/hooks/use-theme';
 
 export type TabIconName =
@@ -58,36 +59,11 @@ function TabSvgGlyph({ name, color, accentFill, focused, size }: SvgGlyphProps) 
 
     case 'donations':
       return (
-        <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-          <Path
-            d="M4.5 10.5h15l-1.35 7.45a2.5 2.5 0 0 1-2.46 2.05H8.31a2.5 2.5 0 0 1-2.46-2.05L4.5 10.5Z"
-            fill={fill}
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <Path
-            d="M3.25 10.5h17.5"
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-          />
-          <Path
-            d="M8.5 10.5L10.75 4.75M15.5 10.5L13.25 4.75"
-            stroke={color}
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-          />
-          <Path
-            d="M12 17.1c-.45-.36-2.35-1.56-2.35-2.85a1.45 1.45 0 0 1 2.35-1.12 1.45 1.45 0 0 1 2.35 1.12c0 1.29-1.9 2.49-2.35 2.85Z"
-            fill={focused ? color : 'none'}
-            stroke={color}
-            strokeWidth={1.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </Svg>
+        <BrandMark
+          size={size}
+          color={color}
+          heartColor={focused ? accentFill : '#FFFFFF'}
+        />
       );
 
     case 'orders':

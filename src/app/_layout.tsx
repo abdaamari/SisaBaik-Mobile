@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { AnimatedSplash } from '@/components/animated-splash';
 import { ToastProvider } from '@/components/toast';
 import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -38,6 +39,7 @@ function RootNavigator() {
               }}
             />
             <StatusBar style={isDark ? 'light' : 'dark'} />
+            <AnimatedSplash />
           </ToastProvider>
         </NotificationsProvider>
       </AuthProvider>

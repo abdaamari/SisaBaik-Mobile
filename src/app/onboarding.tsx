@@ -37,7 +37,7 @@ import { markOnboardingSeen } from '@/lib/onboarding';
 import { useThemePreference, type ThemePreference } from '@/lib/theme-preference';
 
 type Slide = {
-  id: 'preferences' | 'save' | 'pickup' | 'impact';
+  id: 'save' | 'pickup' | 'impact' | 'preferences';
   badge: string;
   badgeIcon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -535,8 +535,13 @@ function SlideArtwork({ id }: { id: Slide['id'] }) {
 
         <View style={[styles.pointsStrip, { backgroundColor: theme.primary }]}>
           <Coin3D size={20} interactive />
-          <Text style={[styles.pointsStripText, { color: theme.primaryForeground }]}>
-            {pick('+10 poin di setiap donasi tersalurkan', '+10 points per delivered donation')}
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.84}
+            style={[styles.pointsStripText, { color: theme.primaryForeground }]}
+          >
+            {pick('+10 poin tiap donasi tersalurkan', '+10 pts per delivered donation')}
           </Text>
         </View>
       </View>
@@ -556,16 +561,6 @@ export default function Onboarding() {
 
   const slides = useMemo<Slide[]>(
     () => [
-      {
-        id: 'preferences',
-        badge: pick('Personalisasi', 'Personalize'),
-        badgeIcon: 'options',
-        title: pick('Sesuaikan bahasa & tampilanmu.', 'Set your language & theme.'),
-        body: pick(
-          'Pilih bahasa dan mode tema yang paling nyaman sebelum mulai menjelajahi SisaBaik.',
-          'Pick your preferred language and appearance mode before getting started with SisaBaik.'
-        ),
-      },
       {
         id: 'save',
         badge: pick('Berbagi Makanan', 'Share Surplus Food'),
@@ -594,6 +589,16 @@ export default function Onboarding() {
         body: pick(
           'Setiap donasi yang tersalurkan memberi poin kebaikan yang bisa ditukar hadiah sekaligus mencegah emisi CO₂ dari sampah makanan.',
           'Every delivered donation earns points redeemable for rewards while preventing CO₂ emissions from food waste.'
+        ),
+      },
+      {
+        id: 'preferences',
+        badge: pick('Personalisasi', 'Personalize'),
+        badgeIcon: 'options',
+        title: pick('Sesuaikan bahasa & tampilanmu.', 'Set your language & theme.'),
+        body: pick(
+          'Pilih bahasa dan mode tema yang paling nyaman sebelum mulai menjelajahi SisaBaik.',
+          'Pick your preferred language and appearance mode before getting started with SisaBaik.'
         ),
       },
     ],
@@ -879,9 +884,9 @@ const styles = StyleSheet.create({
   floatingChatText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
 
   impactGrid: { flexDirection: 'row', gap: 10 },
-  impactTile: { flex: 1, borderRadius: 16, padding: 12, gap: 4, alignItems: 'flex-start' },
-  impactNum: { fontFamily: jakartaFont('extrabold'), fontSize: 20, letterSpacing: -0.5 },
-  impactCap: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
+  impactTile: { flex: 1, borderRadius: 16, padding: 12, gap: 4, alignItems: 'center' },
+  impactNum: { fontFamily: jakartaFont('extrabold'), fontSize: 20, letterSpacing: -0.5, textAlign: 'center' },
+  impactCap: { fontFamily: jakartaFont('semibold'), fontSize: 11.5, textAlign: 'center' },
   pointsStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -891,7 +896,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 14,
   },
-  pointsStripText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
+  pointsStripText: {
+    flexShrink: 1,
+    fontFamily: jakartaFont('bold'),
+    fontSize: 12,
+    textAlign: 'center',
+  },
 
   copyBlock: {
     width: '100%',

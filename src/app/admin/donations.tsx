@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
+import { BrandMark } from '@/components/brand';
 import { SearchField } from '@/components/form';
 import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
@@ -153,7 +154,7 @@ function DonationsList({ status }: { status?: string }) {
         <Card>
           <View style={styles.emptyBox}>
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
-              <Ionicons name="basket-outline" size={26} color={theme.primary} />
+              <BrandMark size={28} color={theme.primary} heartColor={theme.secondary} />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>
               {pick('Belum ada donasi', 'No donations yet')}

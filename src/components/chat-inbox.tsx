@@ -6,7 +6,9 @@ import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, ty
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   LayoutAnimation,
   Platform,
@@ -15,13 +17,16 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
+  Extrapolation,
   FadeInDown,
   FadeOutDown,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -31,9 +36,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 
-import { useKeyboardVisible } from '@/components/role-tabs';
+import { BrandMark } from '@/components/brand';
+import { setTabBarHidden } from '@/components/role-tabs';
 import { Card } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -194,8 +201,11 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   const focused = useIsFocused();
   const router = useRouter();
   const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
-  const keyboardVisible = useKeyboardVisible();
   const reducedMotion = useReducedMotion();
+  const { width: screenWidth } = useWindowDimensions();
+  const roomProgress = useSharedValue(0);
+  const [closingRoom, setClosingRoom] = useState(false);
+  const [showScrollToLatest, setShowScrollToLatest] = useState(false);
   const { notifications, markRead } = useNotifications();
   const toast = useToast();
   const params = useLocalSearchParams<{ thread?: string; donation?: string }>();
@@ -309,6 +319,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     setOlderBefore(null);
     setMessageError(null);
     nearBottom.current = true;
+    setShowScrollToLatest(false);
     const saved = id ? drafts.current.get(id) ?? '' : '';
     setDraft(saved);
     setSelection({ start: saved.length, end: saved.length });
@@ -317,8 +328,67 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     setPendingPhoto(null);
     setUnreadSince(id ? unreadByThread.get(id)?.at(-1)?.created_at ?? null : null);
     setLiveDividerId(null);
+    setClosingRoom(false);
     setActiveThreadId(id);
-  }, [unreadByThread]);
+    if (id) {
+      if (reducedMotion) {
+        roomProgress.set(1);
+      } else {
+        roomProgress.set(0);
+        roomProgress.set(withTiming(1, { duration: 280, easing: Easing.out(Easing.cubic) }));
+      }
+    } else {
+      roomProgress.set(0);
+    }
+  }, [unreadByThread, reducedMotion, roomProgress]);
+
+  const finishCloseRoom = useCallback(() => {
+    selectThread(null);
+  }, [selectThread]);
+
+  const closeRoom = useCallback(() => {
+    if (!currentThread.current || closingRoom) return;
+    Keyboard.dismiss();
+    setClosingRoom(true);
+    setEmojiOpen(false);
+    setAttachOpen(false);
+    if (reducedMotion) {
+      roomProgress.set(0);
+      finishCloseRoom();
+      return;
+    }
+    roomProgress.set(
+      withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }, (done) => {
+        if (done) scheduleOnRN(finishCloseRoom);
+      })
+    );
+  }, [closingRoom, finishCloseRoom, reducedMotion, roomProgress]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !activeThreadId || !focused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeRoom();
+      return true;
+    });
+    return () => sub.remove();
+  }, [activeThreadId, focused, closeRoom]);
+
+  const inboxLayerStyle = useAnimatedStyle(() => {
+    const p = roomProgress.get();
+    if (p <= 0.001) return { opacity: 1, transform: [{ translateX: 0 }] };
+    return {
+      opacity: 1 - p * 0.14,
+      transform: [{ translateX: -p * screenWidth * 0.22 }],
+    };
+  });
+
+  const roomLayerStyle = useAnimatedStyle(() => {
+    const p = roomProgress.get();
+    return {
+      opacity: interpolate(p, [0, 0.18, 1], [0.72, 1, 1], Extrapolation.CLAMP),
+      transform: [{ translateX: (1 - p) * screenWidth }],
+    };
+  });
 
   const loadThreads = useCallback(async () => {
     if (!userId) return;
@@ -350,7 +420,15 @@ export function ChatInbox({ role }: { role: ChatRole }) {
         next.push(...data as Thread[]);
         if (data.length < 100) break;
       }
-      setThreads([...new Map(next.map(thread => [thread.id, thread])).values()]);
+      const deduped = new Map<string, Thread>();
+      for (const thread of next) {
+        const key =
+          thread.kind === 'donation' && thread.provider_id && thread.partner_id
+            ? `pair:${thread.provider_id}:${thread.partner_id}`
+            : `id:${thread.id}`;
+        if (!deduped.has(key)) deduped.set(key, thread);
+      }
+      setThreads([...deduped.values()]);
       const displayProfiles: Profile[] = [];
       for (let offset = 0; ; offset += 100) {
         const { data, error } = await supabase.rpc('get_chat_profiles_v2').order('id').range(offset, offset + 99);
@@ -662,6 +740,11 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     }
   };
 
+  useEffect(() => {
+    setTabBarHidden(Boolean(activeThreadId && !closingRoom && focused));
+    return () => setTabBarHidden(false);
+  }, [activeThreadId, closingRoom, focused]);
+
   if (loadingThreads && !threads.length) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
@@ -672,24 +755,35 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     );
   }
 
-  if (activeThread) {
-    const lastOtherSenderId =
-      activeThread.kind !== 'donation' && role !== 'admin'
-        ? [...messages].reverse().find((m) => m.sender_id !== userId)?.sender_id
-        : undefined;
-    const other = resolveOtherProfile(activeThread, userId ?? '', role, profiles, lastOtherSenderId);
-    const title = profileDisplayName(other, threadFallbackName(activeThread, role, lang));
-    const meta = threadContextLabel(activeThread, role, lang);
+  const activeLastOtherSenderId =
+    activeThread && activeThread.kind !== 'donation' && role !== 'admin'
+      ? [...messages].reverse().find((m) => m.sender_id !== userId)?.sender_id
+      : undefined;
+  const activeOther = activeThread
+    ? resolveOtherProfile(activeThread, userId ?? '', role, profiles, activeLastOtherSenderId)
+    : undefined;
+  const activeTitle = activeThread
+    ? profileDisplayName(activeOther, threadFallbackName(activeThread, role, lang))
+    : '';
+  const activeMeta = activeThread ? threadContextLabel(activeThread, role, lang) : '';
 
-    return (
+  const roomView = activeThread ? (
+      <Animated.View
+        pointerEvents={closingRoom ? 'none' : 'auto'}
+        style={[
+          styles.roomOverlay,
+          { backgroundColor: theme.background },
+          roomLayerStyle,
+        ]}
+      >
       <SafeAreaView
-        edges={tabBarHeight > 0 ? ['top', 'left', 'right'] : undefined}
+        edges={['top', 'left', 'right', 'bottom']}
         style={[styles.safe, { backgroundColor: theme.background }]}
       >
         <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[styles.chatHeader, { borderBottomColor: theme.border, backgroundColor: theme.card }]}>
             <SpringPressable
-              onPress={() => selectThread(null)}
+              onPress={closeRoom}
               scaleTo={0.9}
               accessibilityRole="button"
               accessibilityLabel={pick('Kembali ke daftar pesan', 'Back to messages list')}
@@ -698,16 +792,16 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               <Ionicons name="arrow-back" size={20} color={theme.text} />
             </SpringPressable>
             <ChatAvatar
-              uri={other?.avatar_url}
-              label={title}
+              uri={activeOther?.avatar_url}
+              label={activeTitle}
               size={38}
-              hasProfile={!!other}
+              hasProfile={!!activeOther}
               fallbackIcon={activeThread.kind === 'donation' ? 'basket-outline' : 'shield-checkmark-outline'}
             />
             <View style={styles.chatHeaderText}>
-              <Text numberOfLines={1} style={[styles.chatTitle, { color: theme.text }]}>{title}</Text>
+              <Text numberOfLines={1} style={[styles.chatTitle, { color: theme.text }]}>{activeTitle}</Text>
               <Text numberOfLines={1} style={[styles.chatMeta, { color: theme.textSecondary }]}>
-                {meta}
+                {activeMeta}
               </Text>
             </View>
           </View>
@@ -741,7 +835,10 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 inverted
                 keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                 onScroll={({ nativeEvent: e }) => {
-                  nearBottom.current = e.contentOffset.y < 80;
+                  const offsetY = e.contentOffset.y;
+                  nearBottom.current = offsetY < 80;
+                  const shouldShow = offsetY > 220;
+                  setShowScrollToLatest((prev) => (prev === shouldShow ? prev : shouldShow));
                 }}
                 scrollEventThrottle={64}
                 keyExtractor={(item) => item.id}
@@ -791,6 +888,29 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 }}
               />
             )}
+            {showScrollToLatest ? (
+              <Animated.View
+                entering={reducedMotion ? undefined : FadeInDown.duration(160)}
+                exiting={reducedMotion ? undefined : FadeOutDown.duration(130)}
+                style={styles.scrollLatestWrap}
+              >
+                <SpringPressable
+                  onPress={() => {
+                    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+                    setShowScrollToLatest(false);
+                  }}
+                  scaleTo={0.88}
+                  accessibilityRole="button"
+                  accessibilityLabel={pick('Ke pesan terbaru', 'Jump to latest messages')}
+                  style={[
+                    styles.scrollLatestBtn,
+                    { backgroundColor: theme.card, borderColor: theme.border },
+                  ]}
+                >
+                  <Ionicons name="chevron-down" size={20} color={theme.primary} />
+                </SpringPressable>
+              </Animated.View>
+            ) : null}
           </View>
 
           {pendingPhoto ? (
@@ -891,7 +1011,6 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               {
                 borderTopColor: theme.border,
                 backgroundColor: theme.card,
-                marginBottom: keyboardVisible ? 0 : tabBarHeight,
               },
             ]}
           >
@@ -973,14 +1092,19 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           onClose={() => setLightbox(null)}
         />
       </SafeAreaView>
-    );
-  }
+      </Animated.View>
+  ) : null;
 
   return (
-    <SafeAreaView
-      edges={tabBarHeight > 0 ? ['top', 'left', 'right'] : undefined}
-      style={[styles.safe, { backgroundColor: theme.background }]}
-    >
+    <View style={[styles.safe, { backgroundColor: theme.background, overflow: 'hidden' }]}>
+      <Animated.View
+        pointerEvents={activeThread && !closingRoom ? 'none' : 'auto'}
+        style={[StyleSheet.absoluteFill, inboxLayerStyle]}
+      >
+        <SafeAreaView
+          edges={tabBarHeight > 0 ? ['top', 'left', 'right'] : undefined}
+          style={[styles.safe, { backgroundColor: theme.background }]}
+        >
       <AppBackground />
       <View style={styles.header}>
         <View style={styles.headerTopRow}>
@@ -1189,7 +1313,10 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           }}
         />
       </View>
-    </SafeAreaView>
+        </SafeAreaView>
+      </Animated.View>
+      {roomView}
+    </View>
   );
 }
 
@@ -1576,6 +1703,8 @@ function ChatAvatar({
         <Text style={[styles.avatarInitial, { color: theme.primary, fontSize }]}>
           {profileInitial(label)}
         </Text>
+      ) : fallbackIcon === 'basket-outline' ? (
+        <BrandMark size={Math.round(size * 0.48)} color={theme.primary} heartColor={theme.secondary} />
       ) : (
         <Ionicons name={fallbackIcon} size={Math.round(size * 0.45)} color={theme.primary} />
       )}
@@ -2005,4 +2134,54 @@ const styles = StyleSheet.create({
   composer: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
   input: { flex: 1, fontFamily, borderWidth: 1, borderRadius: 20, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 15, maxHeight: 120 },
   send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  roomOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    zIndex: 10,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOpacity: 0.16,
+        shadowRadius: 16,
+        shadowOffset: { width: -6, height: 0 },
+      },
+      android: {
+        elevation: 12,
+      },
+      default: {
+        boxShadow: '-6px 0 20px rgba(0, 0, 0, 0.14)',
+      },
+    }),
+  },
+  scrollLatestWrap: {
+    position: 'absolute',
+    right: 16,
+    bottom: 14,
+    zIndex: 4,
+  },
+  scrollLatestBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0E2447',
+        shadowOpacity: 0.14,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: {
+        elevation: 5,
+      },
+      default: {
+        boxShadow: '0 4px 12px rgba(14, 36, 71, 0.14)',
+      },
+    }),
+  },
 });

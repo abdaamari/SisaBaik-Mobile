@@ -9,6 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useNow } from '@/hooks/use-now';
+import { BrandMark } from './brand';
 import { SpringPressable } from './spring-pressable';
 
 const examples = [
@@ -196,7 +197,11 @@ export function Steps({ wide }: { wide: boolean }) {
     <View style={{ gap: 30, flexDirection: wide ? 'row' : 'column' }}>
       {steps.map((step, index) => (
         <View key={step.title} style={[styles.step, wide && { flex: 1 }]}>
-          <Ionicons name={step.icon} size={32} color={theme.primary} />
+          {step.icon === 'basket-outline' ? (
+            <BrandMark size={32} color={theme.primary} heartColor={theme.background} />
+          ) : (
+            <Ionicons name={step.icon} size={32} color={theme.primary} />
+          )}
           <Text style={[styles.subtitle, { color: theme.text }]}>{index + 1}. {step.title}</Text>
           <Text style={[styles.body, { color: theme.textSecondary }]}>{step.body}</Text>
         </View>
