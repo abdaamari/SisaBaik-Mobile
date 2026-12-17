@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -124,10 +125,10 @@ export default function Notifications() {
                 : theme.primary;
 
           return (
-            <Pressable
+            <SpringPressable
               accessibilityRole="button"
+              scaleTo={0.98}
               onPress={() => open(n)}
-              style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
             >
               <Card
                 style={[
@@ -160,15 +161,16 @@ export default function Notifications() {
                   </View>
                 </View>
               </Card>
-            </Pressable>
+            </SpringPressable>
           );
         },
         ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,
       }}
     >
       {data.total > 0 && unreadCount > 0 ? (
-        <Pressable
+        <SpringPressable
           accessibilityRole="button"
+          scaleTo={0.94}
           onPress={async () => {
             try {
               await markRead();
@@ -180,16 +182,13 @@ export default function Notifications() {
               );
             }
           }}
-          style={({ pressed }) => [
-            styles.markAllBtn,
-            { backgroundColor: theme.secondary, opacity: pressed ? 0.8 : 1 },
-          ]}
+          style={[styles.markAllBtn, { backgroundColor: theme.secondary }]}
         >
           <Ionicons name="checkmark-done-outline" size={17} color={theme.primary} />
           <Text style={[styles.markAllText, { color: theme.primary }]}>
             {pick('Tandai semua dibaca', 'Mark all as read')}
           </Text>
-        </Pressable>
+        </SpringPressable>
       ) : null}
 
       {pending ? (

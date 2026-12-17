@@ -4,7 +4,6 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,6 +15,7 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { SearchField, TextField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -200,18 +200,20 @@ export default function AdminRewards() {
 
   const header = (
     <>
-      <Pressable
+      <SpringPressable
         onPress={formOpen ? () => setFormOpen(false) : openCreate}
+        scaleTo={0.96}
+        haptic={formOpen ? true : 'impact'}
         accessibilityRole="button"
-        style={({ pressed }) =>
+        style={
           formOpen
             ? [
                 styles.backBtn,
-                { borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.8 : 1 },
+                { borderColor: theme.border, backgroundColor: theme.card },
               ]
             : [
                 styles.primaryBtn,
-                { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+                { backgroundColor: theme.primary },
               ]
         }
       >
@@ -228,7 +230,7 @@ export default function AdminRewards() {
         >
           {formOpen ? pick('Kembali ke daftar hadiah', 'Back to rewards list') : pick('Tambah hadiah', 'Add reward')}
         </Text>
-      </Pressable>
+      </SpringPressable>
 
       {formOpen ? (
         <Card style={styles.formCard}>
@@ -236,7 +238,8 @@ export default function AdminRewards() {
             <Image source={{ uri: image }} contentFit="cover" style={styles.preview} />
           ) : null}
           <View style={styles.photoActions}>
-            <Pressable
+            <SpringPressable
+              scaleTo={0.94}
               accessibilityRole="button"
               onPress={async () => {
                 try {
@@ -253,35 +256,36 @@ export default function AdminRewards() {
                   );
                 }
               }}
-              style={({ pressed }) => [
+              style={[
                 styles.photoBtn,
-                { backgroundColor: theme.secondary, opacity: pressed ? 0.8 : 1 },
+                { backgroundColor: theme.secondary },
               ]}
             >
               <Ionicons name="image-outline" size={16} color={theme.primary} />
               <Text style={[styles.photoBtnText, { color: theme.primary }]}>
                 {image ? pick('Ganti foto', 'Change photo') : pick('Tambah foto', 'Add photo')}
               </Text>
-            </Pressable>
+            </SpringPressable>
 
             {image ? (
-              <Pressable
+              <SpringPressable
+                scaleTo={0.94}
                 accessibilityRole="button"
                 onPress={() => {
                   setPhoto(null);
                   setImage(null);
                   setReplacingImage(true);
                 }}
-                style={({ pressed }) => [
+                style={[
                   styles.photoBtn,
-                  { backgroundColor: theme.urgentSoft, opacity: pressed ? 0.8 : 1 },
+                  { backgroundColor: theme.urgentSoft },
                 ]}
               >
                 <Ionicons name="trash-outline" size={16} color={theme.urgentInk} />
                 <Text style={[styles.photoBtnText, { color: theme.urgentInk }]}>
                   {pick('Hapus foto', 'Remove photo')}
                 </Text>
-              </Pressable>
+              </SpringPressable>
             ) : null}
           </View>
 
@@ -323,13 +327,15 @@ export default function AdminRewards() {
             </View>
           </View>
 
-          <Pressable
+          <SpringPressable
             onPress={save}
             disabled={busyId !== null}
+            scaleTo={0.96}
+            haptic="impact"
             accessibilityRole="button"
-            style={({ pressed }) => [
+            style={[
               styles.primaryBtn,
-              { backgroundColor: theme.primary, opacity: busyId !== null ? 0.6 : pressed ? 0.85 : 1 },
+              { backgroundColor: theme.primary, opacity: busyId !== null ? 0.6 : 1 },
             ]}
           >
             {busyId !== null ? (
@@ -342,7 +348,7 @@ export default function AdminRewards() {
                 </Text>
               </>
             )}
-          </Pressable>
+          </SpringPressable>
         </Card>
       ) : (
         <>
@@ -357,17 +363,17 @@ export default function AdminRewards() {
             {(['all', 'active', 'inactive'] as const).map(value => {
               const selected = statusFilter === value;
               return (
-                <Pressable
+                <SpringPressable
                   key={value}
                   onPress={() => { setStatusFilter(value); setPage(1); }}
+                  scaleTo={0.94}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  style={({ pressed }) => [
+                  style={[
                     styles.statusTab,
                     {
                       backgroundColor: selected ? theme.primary : theme.card,
                       borderColor: selected ? theme.primary : theme.border,
-                      opacity: pressed ? 0.82 : 1,
                     },
                   ]}
                 >
@@ -383,7 +389,7 @@ export default function AdminRewards() {
                         ? pick('Aktif', 'Active')
                         : pick('Nonaktif', 'Inactive')}
                   </Text>
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </ScrollView>
@@ -520,26 +526,29 @@ export default function AdminRewards() {
                     </View>
 
                     <View style={[styles.actionsRow, { borderTopColor: theme.border }]}>
-                      <Pressable
+                      <SpringPressable
                         onPress={() => openEdit(reward)}
                         disabled={busy}
+                        scaleTo={0.94}
                         accessibilityRole="button"
-                        style={({ pressed }) => [
+                        style={[
                           styles.smallBtn,
-                          { backgroundColor: theme.muted, borderColor: theme.border, opacity: busy ? 0.5 : pressed ? 0.8 : 1 },
+                          { backgroundColor: theme.muted, borderColor: theme.border, opacity: busy ? 0.5 : 1 },
                         ]}
                       >
                         <Ionicons name="create-outline" size={15} color={theme.text} />
                         <Text style={[styles.smallBtnText, { color: theme.text }]}>{pick('Ubah', 'Edit')}</Text>
-                      </Pressable>
+                      </SpringPressable>
 
-                      <Pressable
+                      <SpringPressable
                         onPress={() => toggleActive(reward)}
                         disabled={busy}
+                        scaleTo={0.94}
+                        haptic="impact"
                         accessibilityRole="button"
-                        style={({ pressed }) => [
+                        style={[
                           styles.smallBtn,
-                          { backgroundColor: theme.muted, borderColor: theme.border, opacity: busy ? 0.5 : pressed ? 0.8 : 1 },
+                          { backgroundColor: theme.muted, borderColor: theme.border, opacity: busy ? 0.5 : 1 },
                         ]}
                       >
                         <Ionicons
@@ -550,20 +559,22 @@ export default function AdminRewards() {
                         <Text style={[styles.smallBtnText, { color: theme.primary }]}>
                           {reward.is_active ? pick('Nonaktifkan', 'Deactivate') : pick('Aktifkan', 'Activate')}
                         </Text>
-                      </Pressable>
+                      </SpringPressable>
 
-                      <Pressable
+                      <SpringPressable
                         onPress={() => setDeleteTarget(reward)}
                         disabled={busy}
+                        scaleTo={0.94}
+                        haptic="impact"
                         accessibilityRole="button"
-                        style={({ pressed }) => [
+                        style={[
                           styles.smallBtn,
-                          { backgroundColor: theme.urgentSoft, borderColor: theme.urgentSoft, opacity: busy ? 0.5 : pressed ? 0.8 : 1 },
+                          { backgroundColor: theme.urgentSoft, borderColor: theme.urgentSoft, opacity: busy ? 0.5 : 1 },
                         ]}
                       >
                         <Ionicons name="trash-outline" size={15} color={theme.urgentInk} />
                         <Text style={[styles.smallBtnText, { color: theme.urgentInk }]}>{pick('Hapus', 'Delete')}</Text>
-                      </Pressable>
+                      </SpringPressable>
                     </View>
                   </Card>
                 );

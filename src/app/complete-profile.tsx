@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { Brand } from '@/components/brand';
 import { Chip, PrimaryButton, TextField } from '@/components/form';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth, type Role } from '@/lib/auth';
@@ -54,6 +55,7 @@ export default function CompleteProfile() {
     const cleanName = organizationName.trim();
     const cleanAddress = address.trim();
     const cleanPhone = phone.trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, '');
     if (!role) return setError(pick('Pilih peran terlebih dahulu.', 'Please select a role first.'));
     if (cleanName.length < 2 || cleanName.length > 150) {
       return setError(pick('Nama organisasi harus 2–150 karakter.', 'Organization name must be 2–150 characters.'));
@@ -61,8 +63,16 @@ export default function CompleteProfile() {
     if (cleanAddress.length < 5 || cleanAddress.length > 1000) {
       return setError(pick('Alamat harus 5–1000 karakter.', 'Address must be 5–1000 characters.'));
     }
-    if (cleanPhone.length > 30 || (cleanPhone && !/^[0-9+\s-]+$/.test(cleanPhone))) {
-      return setError(pick('Format nomor telepon tidak valid.', 'Invalid phone number format.'));
+    if (!cleanPhone) {
+      return setError(pick('Nomor telepon wajib diisi.', 'Phone number is required.'));
+    }
+    if (cleanPhone.length > 30 || !/^[0-9+\s-]+$/.test(cleanPhone) || phoneDigits.length < 8 || phoneDigits.length > 15) {
+      return setError(
+        pick(
+          'Format nomor telepon tidak valid (minimal 8 digit, gunakan angka, spasi, +, atau -).',
+          'Invalid phone number format (at least 8 digits, use digits, spaces, +, or -).'
+        )
+      );
     }
 
     setSaving(true);
@@ -132,9 +142,10 @@ export default function CompleteProfile() {
                 const selected = role === item;
                 const opt = OPTIONS[item];
                 return (
-                  <Pressable
+                  <SpringPressable
                     key={item}
                     onPress={() => { setRole(item); setOrganizationType(''); }}
+                    scaleTo={0.975}
                     accessibilityRole="radio"
                     accessibilityState={{ selected, checked: selected }}
                     style={[
@@ -170,7 +181,7 @@ export default function CompleteProfile() {
                       size={22}
                       color={selected ? theme.primary : theme.textSecondary}
                     />
-                  </Pressable>
+                  </SpringPressable>
                 );
               })}
             </View>
@@ -213,7 +224,7 @@ export default function CompleteProfile() {
               </View>
             ) : null}
             <TextField
-              label={pick('Nomor telepon (opsional)', 'Phone number (optional)')}
+              label={pick('Nomor telepon', 'Phone number')}
               value={phone}
               onChangeText={setPhone}
               placeholder="+62 812-3456-7890"

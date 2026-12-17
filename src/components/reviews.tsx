@@ -1,16 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useImperativeHandle, useMemo, useState, type Ref } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { hapticSelection } from '@/lib/haptics';
 import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { PrimaryButton, TextField } from './form';
 import { Card } from './screen';
+import { SpringPressable } from './spring-pressable';
 import { useToast } from './toast';
 
 type Review = {
@@ -212,21 +212,16 @@ export function Reviews({
             {[1, 2, 3, 4, 5].map(value => {
               const active = value <= rating;
               return (
-                <Pressable
+                <SpringPressable
                   key={value}
                   accessibilityRole="button"
                   accessibilityLabel={pick(`${value} bintang`, `${value} ${value === 1 ? 'star' : 'stars'}`)}
                   accessibilityState={{ selected: rating === value }}
-                  onPress={() => {
-                    hapticSelection();
-                    setRating(value);
-                  }}
-                  style={({ pressed }) => [
+                  scaleTo={0.88}
+                  onPress={() => setRating(value)}
+                  style={[
                     styles.starBtn,
-                    {
-                      backgroundColor: active ? theme.soonSoft : theme.muted,
-                      transform: [{ scale: pressed ? 0.92 : 1 }],
-                    },
+                    { backgroundColor: active ? theme.soonSoft : theme.muted },
                   ]}
                 >
                   <Ionicons
@@ -234,7 +229,7 @@ export function Reviews({
                     size={24}
                     color={active ? theme.soon : theme.textSecondary}
                   />
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </View>

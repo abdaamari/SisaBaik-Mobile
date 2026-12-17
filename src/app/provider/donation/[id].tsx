@@ -7,7 +7,6 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -19,10 +18,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Chip, PrimaryButton as Action, TextField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
+import { HeroCard, HeroGlassStrip } from '@/components/hero-card';
 import { PhotoLightbox } from '@/components/photo-lightbox';
 import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
@@ -53,6 +54,17 @@ type Donation = {
   updated_at: string | null;
 };
 
+type ActivePickupCode = {
+  order_id: string;
+  status: 'pending' | 'in_transit';
+  pickup_code: string;
+  partner_name: string | null;
+};
+
+type DonationDetailPayload = {
+  donation: Donation;
+  pickup: ActivePickupCode | null;
+};
 const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
   available: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
   claimed: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
@@ -95,7 +107,7 @@ export default function ProviderDonationDetail() {
 
   const formatDateTime = (value: string) => dateTimeFormat.format(new Date(value));
 
-  const { data: donation, loading, refreshing, error: loadError, refresh: load } = useLoad(
+  const { data: detail, loading, refreshing, error: loadError, refresh: load } = useLoad(
     useCallback(
       async (signal: AbortSignal) => {
         const userId = session?.user.id;
@@ -110,12 +122,38 @@ export default function ProviderDonationDetail() {
           .abortSignal(signal)
           .single();
         if (error) throw new Error(error.message);
-        return data as Donation;
+        const row = data as Donation;
+        let pickup: ActivePickupCode | null = null;
+        if (row.status === 'claimed') {
+          const { data: codeData } = await supabase.rpc(
+            'get_donation_pickup_code',
+            { p_donation_id: row.id } as never
+          );
+          const parsed = codeData as {
+            success?: boolean;
+            has_active_order?: boolean;
+            order_id?: string;
+            status?: 'pending' | 'in_transit';
+            pickup_code?: string;
+            partner_name?: string | null;
+          } | null;
+          if (parsed?.success && parsed.has_active_order && parsed.pickup_code && parsed.order_id && parsed.status) {
+            pickup = {
+              order_id: parsed.order_id,
+              status: parsed.status,
+              pickup_code: parsed.pickup_code,
+              partner_name: parsed.partner_name ?? null,
+            };
+          }
+        }
+        return { donation: row, pickup } as DonationDetailPayload;
       },
       [id, session?.user.id]
     ),
-    null as Donation | null
+    null as DonationDetailPayload | null
   );
+  const donation = detail?.donation ?? null;
+  const activePickup = detail?.pickup ?? null;
 
   const cancel = async () => {
     if (!donation || cancelling || donation.status !== 'available') return;
@@ -297,19 +335,20 @@ export default function ProviderDonationDetail() {
           'Update details for a donation that is still Available.'
         )}
       >
-        <Pressable
+        <SpringPressable
           onPress={() => setEditing(false)}
+          scaleTo={0.96}
           accessibilityRole="button"
-          style={({ pressed }) => [
+          style={[
             styles.outlineAction,
-            { borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.8 : 1 },
+            { borderColor: theme.border, backgroundColor: theme.card },
           ]}
         >
           <Ionicons name="arrow-back" size={17} color={theme.text} />
           <Text style={[styles.outlineActionText, { color: theme.text }]}>
             {pick('Batal mengedit', 'Cancel editing')}
           </Text>
-        </Pressable>
+        </SpringPressable>
 
         <Card style={styles.editCard}>
           <TextField
@@ -385,13 +424,15 @@ export default function ProviderDonationDetail() {
             multiline
           />
 
-          <Pressable
+          <SpringPressable
             onPress={saveEdit}
             disabled={savingEdit}
+            scaleTo={0.96}
+            haptic="impact"
             accessibilityRole="button"
-            style={({ pressed }) => [
+            style={[
               styles.primaryAction,
-              { backgroundColor: theme.primary, opacity: savingEdit ? 0.6 : pressed ? 0.85 : 1 },
+              { backgroundColor: theme.primary, opacity: savingEdit ? 0.6 : 1 },
             ]}
           >
             {savingEdit ? (
@@ -404,7 +445,7 @@ export default function ProviderDonationDetail() {
                 </Text>
               </>
             )}
-          </Pressable>
+          </SpringPressable>
         </Card>
       </Screen>
     );
@@ -468,8 +509,9 @@ export default function ProviderDonationDetail() {
       {/* Hero Media + Status Pill */}
       <View style={[styles.mediaCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {donation.image_url ? (
-          <Pressable
+          <SpringPressable
             onPress={() => setPhotoOpen(true)}
+            scaleTo={0.985}
             accessibilityRole="button"
             accessibilityLabel={pick(`Perbesar foto ${donation.food_name}`, `Expand photo of ${donation.food_name}`)}
           >
@@ -484,7 +526,7 @@ export default function ProviderDonationDetail() {
               <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
               <Text style={styles.expandHintText}>{pick('Perbesar', 'Expand')}</Text>
             </View>
-          </Pressable>
+          </SpringPressable>
         ) : (
           <View style={[styles.photoPlaceholder, { backgroundColor: theme.secondary }]}>
             <Ionicons name="restaurant-outline" size={42} color={theme.primary} />
@@ -504,6 +546,47 @@ export default function ProviderDonationDetail() {
         visible={photoOpen}
         onClose={() => setPhotoOpen(false)}
       />
+
+      {/* Pickup Verification Code Card (Option A: Provider holds 4-digit code) */}
+      {donation.status === 'claimed' && activePickup ? (
+        <HeroCard>
+          <View style={styles.pickupHeader}>
+            <View style={styles.pickupTitleRow}>
+              <Ionicons name="key-outline" size={16} color="#FFEBB7" />
+              <Text style={styles.pickupEyebrow}>
+                {pick('KODE SERAH-TERIMA', 'HANDOVER CODE')}
+              </Text>
+            </View>
+            <View style={styles.pickupStatusPill}>
+              <Text style={styles.pickupStatusText}>
+                {activePickup.status === 'in_transit'
+                  ? pick('Sedang dijemput', 'Picking up')
+                  : pick('Menunggu jemput', 'Awaiting pickup')}
+              </Text>
+            </View>
+          </View>
+
+          <HeroGlassStrip contentStyle={styles.pickupCodeStrip}>
+            {activePickup.pickup_code.split('').map((digit, idx) => (
+              <View key={`${idx}-${digit}`} style={styles.pickupDigitBox}>
+                <Text style={styles.pickupDigitText}>{digit}</Text>
+              </View>
+            ))}
+          </HeroGlassStrip>
+
+          <Text style={styles.pickupHint}>
+            {activePickup.partner_name
+              ? pick(
+                  `Tunjukkan kode ini ke ${activePickup.partner_name} saat serah-terima. +10 poin masuk otomatis setelah dikonfirmasi.`,
+                  `Show this code to ${activePickup.partner_name} at handover. +10 points are awarded automatically once confirmed.`
+                )
+              : pick(
+                  'Tunjukkan kode 4 digit ini ke mitra saat serah-terima. +10 poin masuk otomatis setelah dikonfirmasi.',
+                  'Show this 4-digit code to the partner at handover. +10 points are awarded automatically once confirmed.'
+                )}
+          </Text>
+        </HeroCard>
+      ) : null}
 
       {/* Freshness + Details Card */}
       <Card style={styles.detailCard}>
@@ -543,23 +626,24 @@ export default function ProviderDonationDetail() {
         {donation.latitude !== null && donation.longitude !== null ? (
           <>
             <PickupMap latitude={donation.latitude} longitude={donation.longitude} title={donation.food_name} />
-            <Pressable
+            <SpringPressable
               onPress={() =>
                 Linking.openURL(
                   `https://www.google.com/maps/dir/?api=1&destination=${donation.latitude},${donation.longitude}`
                 )
               }
+              scaleTo={0.96}
               accessibilityRole="button"
-              style={({ pressed }) => [
+              style={[
                 styles.outlineAction,
-                { borderColor: theme.border, backgroundColor: theme.muted, opacity: pressed ? 0.8 : 1 },
+                { borderColor: theme.border, backgroundColor: theme.muted },
               ]}
             >
               <Ionicons name="navigate-outline" size={17} color={theme.primary} />
               <Text style={[styles.outlineActionText, { color: theme.primary }]}>
                 {pick('Buka petunjuk arah', 'Open directions')}
               </Text>
-            </Pressable>
+            </SpringPressable>
           </>
         ) : (
           <Text style={[styles.body, { color: theme.textSecondary }]}>
@@ -643,46 +727,51 @@ export default function ProviderDonationDetail() {
       {/* Actions */}
       <View style={styles.actionsGroup}>
         {!['available', 'cancelled'].includes(donation.status) ? (
-          <Pressable
+          <SpringPressable
             onPress={openChat}
+            scaleTo={0.96}
+            haptic="impact"
             accessibilityRole="button"
-            style={({ pressed }) => [
+            style={[
               styles.primaryAction,
-              { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+              { backgroundColor: theme.primary },
             ]}
           >
             <Ionicons name="chatbubble-ellipses-outline" size={19} color={theme.primaryForeground} />
             <Text style={[styles.primaryActionText, { color: theme.primaryForeground }]}>
               {pick('Chat dengan mitra', 'Chat with partner')}
             </Text>
-          </Pressable>
+          </SpringPressable>
         ) : null}
 
         {donation.status === 'available' ? (
           <>
-            <Pressable
+            <SpringPressable
               onPress={startEditing}
+              scaleTo={0.96}
+              haptic="impact"
               accessibilityRole="button"
-              style={({ pressed }) => [
+              style={[
                 styles.primaryAction,
-                { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+                { backgroundColor: theme.primary },
               ]}
             >
               <Ionicons name="create-outline" size={19} color={theme.primaryForeground} />
               <Text style={[styles.primaryActionText, { color: theme.primaryForeground }]}>
                 {pick('Edit donasi', 'Edit donation')}
               </Text>
-            </Pressable>
+            </SpringPressable>
 
-            <Pressable
+            <SpringPressable
               disabled={cancelling}
               onPress={() => setConfirmingCancel(true)}
+              scaleTo={0.96}
               accessibilityRole="button"
-              style={({ pressed }) => [
+              style={[
                 styles.dangerAction,
                 {
                   backgroundColor: theme.urgentSoft,
-                  opacity: cancelling ? 0.5 : pressed ? 0.8 : 1,
+                  opacity: cancelling ? 0.5 : 1,
                 },
               ]}
             >
@@ -696,7 +785,7 @@ export default function ProviderDonationDetail() {
                   </Text>
                 </>
               )}
-            </Pressable>
+            </SpringPressable>
           </>
         ) : (
           <Text style={[styles.footnote, { color: theme.textSecondary }]}>
@@ -865,4 +954,62 @@ const styles = StyleSheet.create({
   editField: { gap: Spacing.two },
   editLabel: { fontFamily: jakartaFont('bold'), fontSize: 14 },
   editChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+
+  pickupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  pickupTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pickupEyebrow: {
+    color: '#FFEBB7',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 11,
+    letterSpacing: 0.7,
+  },
+  pickupStatusPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  pickupStatusText: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('bold'),
+    fontSize: 11,
+  },
+  pickupCodeStrip: {
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 11,
+  },
+  pickupDigitBox: {
+    width: 48,
+    height: 52,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickupDigitText: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 27,
+    letterSpacing: -0.5,
+  },
+  pickupHint: {
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontFamily,
+    fontSize: 12,
+    lineHeight: 17.5,
+  },
 });

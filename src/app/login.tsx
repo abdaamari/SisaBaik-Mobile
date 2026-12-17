@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +15,7 @@ import { AccountHeader, accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { PrimaryButton, TextField } from '@/components/form';
 import { GoogleSignIn } from '@/components/google-sign-in';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
@@ -131,11 +131,16 @@ export default function Login() {
                 returnKeyType="go"
                 onSubmitEditing={() => { if (!disabled) void handleSubmit(); }}
               />
-              <Pressable onPress={() => router.push('/forgot-password')} accessibilityRole="link" style={styles.linkRow}>
+              <SpringPressable
+                onPress={() => router.push('/forgot-password')}
+                scaleTo={0.94}
+                accessibilityRole="link"
+                style={styles.linkRow}
+              >
                 <Text style={[styles.link, { color: theme.primary }]}>
                   {pick('Lupa password?', 'Forgot password?')}
                 </Text>
-              </Pressable>
+              </SpringPressable>
             </View>
 
             {error ? (

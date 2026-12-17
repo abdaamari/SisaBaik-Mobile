@@ -2,16 +2,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Coin3D } from './coin-3d';
+import { HeroCard, HeroGlassStrip } from './hero-card';
+import { VerifiedBadge } from './verified-badge';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { hapticSelection } from '@/lib/haptics';
 import {
   orgTypeLabel,
   roleLabel,
@@ -21,6 +20,7 @@ import {
 } from '@/lib/i18n';
 import { useThemePreference, type ThemePreference } from '@/lib/theme-preference';
 import { Screen } from './screen';
+import { SpringPressable } from './spring-pressable';
 
 type DetailRowItem = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -30,8 +30,6 @@ type DetailRowItem = {
 
 export function ProfileScreen() {
   const theme = useTheme();
-  const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
   const router = useRouter();
   const { profile, session, signOut } = useAuth();
   const { preference, setPreference } = useThemePreference();
@@ -58,7 +56,6 @@ export function ProfileScreen() {
 
   const displayName = profile.full_name || profile.organization_name || pick('Pengguna', 'User');
   const initial = displayName.slice(0, 1).toUpperCase();
-  const heroBg = isDark ? '#17325C' : theme.primary;
 
   const details: DetailRowItem[] = [
     {
@@ -91,30 +88,7 @@ export function ProfileScreen() {
       description={pick('Kelola informasi akun dan organisasi Anda.', 'Manage your account and organization details.')}
     >
       {/* Hero Profile Card */}
-      <View
-        style={[
-          styles.heroCard,
-          { backgroundColor: heroBg },
-          isDark ? styles.heroShadowDark : styles.heroShadowLight,
-        ]}
-      >
-        <Svg
-          pointerEvents="none"
-          width="100%"
-          height="100%"
-          viewBox="0 0 360 200"
-          preserveAspectRatio="xMaxYMid slice"
-          style={StyleSheet.absoluteFill}
-        >
-          <Circle cx={318} cy={30} r={92} fill="#FFFFFF" fillOpacity={0.09} />
-          <Circle cx={40} cy={176} r={70} fill="#FFEBB7" fillOpacity={0.11} />
-          <Path
-            d="M-10 156 C 85 120, 195 190, 370 128 L 370 210 L -10 210 Z"
-            fill="#0A2766"
-            fillOpacity={0.22}
-          />
-        </Svg>
-
+      <HeroCard>
         <View style={styles.identityRow}>
           <View style={styles.avatarRing}>
             {profile.avatar_url ? (
@@ -135,7 +109,7 @@ export function ProfileScreen() {
             <View style={styles.rolePill}>
               <Text style={styles.rolePillText}>{roleLabel(profile.role, lang)}</Text>
             </View>
-            <Text style={styles.name} numberOfLines={2}>
+            <Text style={styles.name} numberOfLines={1}>
               {displayName}
             </Text>
             {profile.username ? (
@@ -146,63 +120,79 @@ export function ProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.heroStrip}>
+        <HeroGlassStrip>
           {profile.role === 'provider' ? (
             <>
               <View style={styles.heroStripLeft}>
-                <Coin3D size={34} interactive />
-                <View>
-                  <Text style={styles.heroStripLabel}>
+                <Coin3D size={30} interactive />
+                <View style={styles.heroStripCopy}>
+                  <Text style={styles.heroStripLabel} numberOfLines={1}>
                     {pick('Saldo poin kebaikan', 'Goodness points balance')}
                   </Text>
-                  <Text style={styles.heroStripValue}>
+                  <Text style={styles.heroStripValue} numberOfLines={1}>
                     {profile.points} {pick('poin', 'points')}
                   </Text>
                 </View>
               </View>
-              <Pressable
+              <SpringPressable
                 onPress={() => router.push('/provider/rewards')}
+                scaleTo={0.93}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.heroStripLink, { opacity: pressed ? 0.78 : 1 }]}
+                style={styles.heroStripLink}
               >
                 <Text style={styles.heroStripLinkText}>{pick('Hadiah', 'Rewards')}</Text>
-                <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
-              </Pressable>
+                <Ionicons name="chevron-forward" size={13} color="#FFFFFF" />
+              </SpringPressable>
             </>
           ) : profile.role === 'partner' ? (
-            <View style={styles.heroStripLeft}>
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: profile.is_verified ? '#81DB9F' : '#F5B93A' },
-                ]}
-              />
-              <View>
-                <Text style={styles.heroStripLabel}>
-                  {pick('Status verifikasi mitra', 'Partner verification status')}
-                </Text>
-                <Text style={styles.heroStripValue}>
-                  {profile.is_verified
-                    ? pick('Terverifikasi', 'Verified')
-                    : pick('Menunggu verifikasi Admin', 'Pending Admin verification')}
-                </Text>
+            <>
+              <View style={styles.heroStripLeft}>
+                <VerifiedBadge verified={profile.is_verified} size={34} interactive />
+                <View style={styles.heroStripCopy}>
+                  <Text style={styles.heroStripLabel} numberOfLines={1}>
+                    {pick('Status verifikasi mitra', 'Partner verification status')}
+                  </Text>
+                  <Text style={styles.heroStripValue} numberOfLines={1}>
+                    {profile.is_verified
+                      ? pick('Terverifikasi', 'Verified')
+                      : pick('Menunggu verifikasi', 'Pending verification')}
+                  </Text>
+                </View>
               </View>
-            </View>
+              <SpringPressable
+                onPress={() =>
+                  router.push(profile.is_verified ? '/partner/orders' : '/partner/messages')
+                }
+                scaleTo={0.93}
+                accessibilityRole="button"
+                style={[
+                  styles.heroStripLink,
+                  profile.is_verified ? styles.heroStripLinkVerified : styles.heroStripLinkPending,
+                ]}
+              >
+                <Text style={styles.heroStripLinkText}>
+                  {profile.is_verified ? pick('Pesanan', 'Orders') : pick('Hubungi', 'Contact')}
+                </Text>
+                <Ionicons name="chevron-forward" size={13} color="#FFFFFF" />
+              </SpringPressable>
+            </>
           ) : (
             <View style={styles.heroStripLeft}>
               <View style={styles.heroStripIcon}>
-                <Ionicons name="shield-checkmark" size={16} color="#FFEBB7" />
+                <Ionicons name="shield-checkmark" size={15} color="#FFEBB7" />
               </View>
-              <View>
-                <Text style={styles.heroStripLabel}>{pick('Akses peran', 'Role access')}</Text>
-                <Text style={styles.heroStripValue}>
+              <View style={styles.heroStripCopy}>
+                <Text style={styles.heroStripLabel} numberOfLines={1}>
+                  {pick('Akses peran', 'Role access')}
+                </Text>
+                <Text style={styles.heroStripValue} numberOfLines={1}>
                   {pick('Administrator SisaBaik', 'SisaBaik Administrator')}
                 </Text>
               </View>
             </View>
           )}
-        </View>
-      </View>
+        </HeroGlassStrip>
+      </HeroCard>
 
       {/* Account & Organization Details */}
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
@@ -248,12 +238,10 @@ export function ProfileScreen() {
           ).map((option) => {
             const active = preference === option.value;
             return (
-              <Pressable
+              <SpringPressable
                 key={option.value}
-                onPress={() => {
-                  hapticSelection();
-                  setPreference(option.value);
-                }}
+                onPress={() => setPreference(option.value)}
+                scaleTo={0.94}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active, checked: active }}
                 style={[
@@ -274,7 +262,7 @@ export function ProfileScreen() {
                 >
                   {themeLabel(option.value, lang)}
                 </Text>
-              </Pressable>
+              </SpringPressable>
             );
           })}
         </View>
@@ -294,12 +282,10 @@ export function ProfileScreen() {
           ).map((option) => {
             const active = lang === option.value;
             return (
-              <Pressable
+              <SpringPressable
                 key={option.value}
-                onPress={() => {
-                  hapticSelection();
-                  setLang(option.value);
-                }}
+                onPress={() => setLang(option.value)}
+                scaleTo={0.94}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active, checked: active }}
                 style={[
@@ -321,7 +307,7 @@ export function ProfileScreen() {
                 >
                   {option.label}
                 </Text>
-              </Pressable>
+              </SpringPressable>
             );
           })}
         </View>
@@ -329,29 +315,28 @@ export function ProfileScreen() {
 
       {/* Actions */}
       <View style={styles.actionsGroup}>
-        <Pressable
+        <SpringPressable
           onPress={() => router.push('/edit-profile')}
+          scaleTo={0.97}
+          haptic="impact"
           accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.primaryAction,
-            { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
-          ]}
+          style={[styles.primaryAction, { backgroundColor: theme.primary }]}
         >
           <Ionicons name="create-outline" size={19} color={theme.primaryForeground} />
           <Text style={[styles.primaryActionLabel, { color: theme.primaryForeground }]}>
             {pick('Edit profil', 'Edit profile')}
           </Text>
-        </Pressable>
+        </SpringPressable>
 
-        <Pressable
+        <SpringPressable
           onPress={() => setConfirmingSignOut(true)}
+          scaleTo={0.97}
           accessibilityRole="button"
-          style={({ pressed }) => [
+          style={[
             styles.signOutButton,
             {
               backgroundColor: theme.destructiveSoft,
               borderColor: theme.destructiveSoft,
-              opacity: pressed ? 0.78 : 1,
             },
           ]}
         >
@@ -359,7 +344,7 @@ export function ProfileScreen() {
           <Text style={[styles.signOutLabel, { color: theme.destructiveInk }]}>
             {pick('Keluar dari akun', 'Sign out')}
           </Text>
-        </Pressable>
+        </SpringPressable>
       </View>
 
       <ConfirmSheet
@@ -388,59 +373,29 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  heroCard: {
-    borderRadius: 26,
-    padding: 20,
-    gap: 16,
-    overflow: 'hidden',
-  },
-  heroShadowLight: {
-    ...Platform.select({
-      ios: {
-        shadowColor: '#134DAF',
-        shadowOpacity: 0.22,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-      },
-      android: { elevation: 8 },
-      default: { boxShadow: '0 12px 28px rgba(24, 93, 220, 0.22)' },
-    }),
-  },
-  heroShadowDark: {
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOpacity: 0.36,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-      },
-      android: { elevation: 8 },
-      default: { boxShadow: '0 12px 28px rgba(0, 0, 0, 0.36)' },
-    }),
-  },
   identityRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 15,
+    gap: 13,
   },
   avatarRing: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
-    padding: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.26)',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    padding: 2.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatar: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 59,
+    height: 59,
+    borderRadius: 29.5,
   },
   avatarFallback: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 59,
+    height: 59,
+    borderRadius: 29.5,
     backgroundColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -448,94 +403,93 @@ const styles = StyleSheet.create({
   initial: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 28,
+    fontSize: 24,
   },
   identityCopy: {
     flex: 1,
-    gap: 4,
+    minWidth: 0,
+    gap: 3,
   },
   rolePill: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
     borderRadius: 999,
   },
   rolePillText: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('bold'),
-    fontSize: 11,
+    fontSize: 10.5,
     letterSpacing: 0.2,
   },
   name: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 19.5,
+    lineHeight: 24.5,
     letterSpacing: -0.5,
   },
   handle: {
     color: 'rgba(255, 255, 255, 0.8)',
     fontFamily: jakartaFont('semibold'),
-    fontSize: 13.5,
-  },
-  heroStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    fontSize: 12.5,
   },
   heroStripLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
     flex: 1,
+    minWidth: 0,
+  },
+  heroStripCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   heroStripIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+    width: 30,
+    height: 30,
+    borderRadius: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  statusDot: {
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-    marginHorizontal: 6,
-  },
   heroStripLabel: {
     color: 'rgba(255, 255, 255, 0.78)',
     fontFamily,
-    fontSize: 12,
+    fontSize: 11,
   },
   heroStripValue: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('bold'),
-    fontSize: 15,
+    fontSize: 13.5,
+    marginTop: 0.5,
   },
   heroStripLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.34)',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: 999,
+  },
+  heroStripLinkVerified: {
+    backgroundColor: 'rgba(52, 211, 153, 0.24)',
+    borderColor: 'rgba(110, 231, 183, 0.5)',
+  },
+  heroStripLinkPending: {
+    backgroundColor: 'rgba(251, 191, 36, 0.24)',
+    borderColor: 'rgba(253, 224, 71, 0.48)',
   },
   heroStripLinkText: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('bold'),
-    fontSize: 12,
+    fontSize: 11.5,
   },
 
   sectionTitle: {

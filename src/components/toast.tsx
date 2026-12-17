@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticError, hapticSuccess } from '@/lib/haptics';
+import { SpringPressable } from './spring-pressable';
 
 export type ToastTone = 'success' | 'info' | 'error';
 
@@ -98,8 +99,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             exiting={reducedMotion ? undefined : FadeOutUp.duration(180)}
             style={styles.toastWrap}
           >
-            <Pressable
+            <SpringPressable
               onPress={hide}
+              scaleTo={0.975}
               accessibilityRole="alert"
               style={[
                 styles.card,
@@ -120,7 +122,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 ) : null}
               </View>
               <Ionicons name="close" size={16} color={theme.textSecondary} />
-            </Pressable>
+            </SpringPressable>
           </Animated.View>
         </View>
       ) : null}

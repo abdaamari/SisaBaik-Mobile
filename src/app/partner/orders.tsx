@@ -1,14 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
+  Linking,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -16,15 +19,15 @@ import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Freshness } from '@/components/freshness';
 import { Pagination } from '@/components/pagination';
-import { PickupMap } from '@/components/pickup-map';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { categoryLabel, orderStatusLabel, unitLabel, useLanguage } from '@/lib/i18n';
-import { hapticSuccess } from '@/lib/haptics';
+import { hapticError, hapticSuccess } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 
 type OrderStatus = 'pending' | 'in_transit' | 'completed' | 'cancelled';
@@ -42,6 +45,7 @@ type OrderRow = {
     unit: string;
     pickup_address: string;
     expiry_time: string;
+    image_url: string | null;
     latitude: number | null;
     longitude: number | null;
     profiles: { organization_name: string } | null;
@@ -91,6 +95,8 @@ function OrdersList({ status }: { status?: string }) {
 
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [confettiKey, setConfettiKey] = useState(0);
+  const [pickupCodeInput, setPickupCodeInput] = useState('');
+  const [pickupCodeError, setPickupCodeError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<{
     order: OrderRow;
     next: 'in_transit' | 'completed' | 'cancelled';
@@ -107,7 +113,7 @@ function OrdersList({ status }: { status?: string }) {
         let query = supabase
           .from('orders')
           .select(
-            'id, status, claimed_at, completed_at, donation_id, donations!inner(id, food_name, category, quantity, unit, expiry_time, pickup_address, latitude, longitude, profiles!donations_provider_id_fkey(organization_name))',
+            'id, status, claimed_at, completed_at, donation_id, donations!inner(id, food_name, category, quantity, unit, expiry_time, pickup_address, image_url, latitude, longitude, profiles!donations_provider_id_fkey(organization_name))',
             { count: 'exact' }
           )
           .eq('partner_id', userId)
@@ -127,22 +133,42 @@ function OrdersList({ status }: { status?: string }) {
   const visibleOrders = (loading && !refreshing) || loadError ? [] : data.rows;
   const totalCount = data.total;
 
-  const updateStatus = async (order: OrderRow, next: 'in_transit' | 'completed' | 'cancelled') => {
+  const updateStatus = async (
+    order: OrderRow,
+    next: 'in_transit' | 'completed' | 'cancelled',
+    code?: string
+  ) => {
     if (updatingId) return;
     setUpdatingId(order.id);
+    setPickupCodeError(null);
     try {
-      const { data, error } = await supabase.rpc('update_order_status', {
-        p_order_id: order.id,
-        p_new_status: next,
-      });
-      const result = data as { success: boolean; error?: string } | null;
-      if (error) throw error;
+      const rpcResult =
+        next === 'completed'
+          ? await supabase.rpc('complete_order_with_code', {
+              p_order_id: order.id,
+              p_pickup_code: (code ?? '').trim(),
+            } as never)
+          : await supabase.rpc('update_order_status', {
+              p_order_id: order.id,
+              p_new_status: next,
+            });
+      const result = rpcResult.data as { success: boolean; error?: string } | null;
+      if (rpcResult.error) throw rpcResult.error;
       if (!result?.success) {
-        throw new Error(result?.error ?? pick('Gagal memperbarui status', 'Failed to update status'));
+        const message =
+          result?.error ?? pick('Gagal memperbarui status', 'Failed to update status');
+        if (next === 'completed') {
+          hapticError();
+          setPickupCodeError(message);
+          return;
+        }
+        throw new Error(message);
       }
 
       await load();
       setPendingAction(null);
+      setPickupCodeInput('');
+      setPickupCodeError(null);
       if (next === 'completed') {
         hapticSuccess();
         setConfettiKey((k) => k + 1);
@@ -162,8 +188,8 @@ function OrdersList({ status }: { status?: string }) {
               )
             : next === 'completed'
               ? pick(
-                  'Terima kasih telah membantu menyelamatkan makanan hari ini!',
-                  'Thank you for helping rescue food today!'
+                  'Kode terverifikasi! Terima kasih telah membantu menyelamatkan makanan hari ini.',
+                  'Code verified! Thank you for helping rescue food today.'
                 )
               : pick(
                   `Pesanan sekarang berstatus ${getOrderStatusLabel(next).toLowerCase()}.`,
@@ -183,7 +209,12 @@ function OrdersList({ status }: { status?: string }) {
 
   const filters = (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.statusBleed}
+        contentContainerStyle={styles.statusRow}
+      >
         {(
           [
             ['all', pick('Semua', 'All')],
@@ -196,17 +227,17 @@ function OrdersList({ status }: { status?: string }) {
           const selected = statusFilter === value;
           const dotColor = value === 'all' ? undefined : theme[STATUS_TONE[value].dot];
           return (
-            <Pressable
+            <SpringPressable
               key={value}
               onPress={() => { setStatusFilter(value); setPage(1); }}
+              scaleTo={0.93}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={({ pressed }) => [
+              style={[
                 styles.statusTab,
                 {
                   backgroundColor: selected ? theme.primary : theme.card,
                   borderColor: selected ? theme.primary : theme.border,
-                  opacity: pressed ? 0.82 : 1,
                 },
               ]}
             >
@@ -226,19 +257,10 @@ function OrdersList({ status }: { status?: string }) {
               >
                 {label}
               </Text>
-            </Pressable>
+            </SpringPressable>
           );
         })}
       </ScrollView>
-
-      {!loading && !loadError && totalCount > 0 ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `Menampilkan ${visibleOrders.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} pesanan`,
-            `Showing ${visibleOrders.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} orders`
-          )}
-        </Text>
-      ) : null}
 
       {loading && !refreshing ? (
         <ListSkeleton />
@@ -273,6 +295,19 @@ function OrdersList({ status }: { status?: string }) {
                     'Try selecting another status tab to view your orders.'
                   )}
             </Text>
+            {statusFilter === 'all' ? (
+              <SpringPressable
+                onPress={() => router.push('/partner/donations')}
+                scaleTo={0.95}
+                haptic="impact"
+                style={[styles.emptyCta, { backgroundColor: theme.primary }]}
+              >
+                <Ionicons name="compass-outline" size={16} color={theme.primaryForeground} />
+                <Text style={[styles.emptyCtaText, { color: theme.primaryForeground }]}>
+                  {pick('Jelajahi donasi', 'Browse donations')}
+                </Text>
+              </SpringPressable>
+            ) : null}
           </View>
         </Card>
       ) : visibleOrders.length === 0 ? (
@@ -292,10 +327,6 @@ function OrdersList({ status }: { status?: string }) {
     <View style={{ flex: 1 }}>
     <Screen
       title={pick('Pesanan saya', 'My orders')}
-      description={pick(
-        'Pantau donasi yang Anda klaim dari penjemputan hingga penyaluran.',
-        'Track your claimed donations from pickup to distribution.'
-      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
       list={{
         data: visibleOrders,
@@ -303,72 +334,67 @@ function OrdersList({ status }: { status?: string }) {
           const donation = order.donations;
           const statusTone = STATUS_TONE[order.status];
           const busy = updatingId === order.id;
+          const isActive = order.status === 'pending' || order.status === 'in_transit';
           const currentStep = orderSteps.findIndex((s) => s.status === order.status);
+          const openDetail = () =>
+            router.push({ pathname: '/partner/donation/[id]', params: { id: order.donation_id } });
 
           return (
             <Card key={order.id} style={styles.orderCard}>
-              {/* Header */}
-              <View style={styles.headerRow}>
-                <View style={styles.headerCopy}>
-                  <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
-                    {donation?.food_name ?? pick('Donasi', 'Donation')}
-                  </Text>
+              {/* Tappable Visual Header with Food Thumbnail */}
+              <SpringPressable
+                onPress={openDetail}
+                scaleTo={0.985}
+                accessibilityRole="button"
+                accessibilityLabel={donation?.food_name ?? pick('Detail pesanan', 'Order details')}
+                style={styles.topRow}
+              >
+                {donation?.image_url ? (
+                  <Image
+                    source={donation.image_url}
+                    cachePolicy="memory-disk"
+                    contentFit="cover"
+                    style={styles.thumb}
+                  />
+                ) : (
+                  <View style={[styles.thumbPlaceholder, { backgroundColor: theme.secondary }]}>
+                    <Ionicons name="restaurant-outline" size={24} color={theme.primary} />
+                  </View>
+                )}
+
+                <View style={styles.topCopy}>
+                  <View style={styles.titleLine}>
+                    <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+                      {donation?.food_name ?? pick('Donasi', 'Donation')}
+                    </Text>
+                    <View style={[styles.statusPill, { backgroundColor: theme[statusTone.bg] }]}>
+                      <View style={[styles.statusPillDot, { backgroundColor: theme[statusTone.dot] }]} />
+                      <Text style={[styles.statusPillText, { color: theme[statusTone.ink] }]}>
+                        {getOrderStatusLabel(order.status)}
+                      </Text>
+                    </View>
+                  </View>
+
                   <View style={styles.providerRow}>
-                    <Ionicons name="storefront-outline" size={13.5} color={theme.primary} />
+                    <Ionicons name="storefront-outline" size={13} color={theme.primary} />
                     <Text style={[styles.providerText, { color: theme.textSecondary }]} numberOfLines={1}>
                       {donation?.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
                     </Text>
                   </View>
-                </View>
 
-                <View style={[styles.statusPill, { backgroundColor: theme[statusTone.bg] }]}>
-                  <View style={[styles.statusPillDot, { backgroundColor: theme[statusTone.dot] }]} />
-                  <Text style={[styles.statusPillText, { color: theme[statusTone.ink] }]}>
-                    {getOrderStatusLabel(order.status)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Pills + Address */}
-              {donation ? (
-                <View style={styles.metaGroup}>
-                  <View style={styles.pillsRow}>
-                    <View style={[styles.infoPill, { backgroundColor: theme.secondary }]}>
-                      <Text style={[styles.infoPillText, { color: theme.secondaryForeground }]}>
-                        {categoryLabel(donation.category, lang)}
-                      </Text>
-                    </View>
-                    <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                      <Text style={[styles.infoPillText, { color: theme.text }]}>
-                        {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.addressRow}>
-                    <Ionicons name="location-outline" size={14} color={theme.textSecondary} />
-                    <Text style={[styles.addressText, { color: theme.textSecondary }]}>
-                      {donation.pickup_address}
+                  {donation ? (
+                    <Text style={[styles.metaCompact, { color: theme.textSecondary }]} numberOfLines={1}>
+                      {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)} ·{' '}
+                      {categoryLabel(donation.category, lang)} · {formatTime(order.claimed_at)}
                     </Text>
-                  </View>
+                  ) : null}
                 </View>
-              ) : null}
+              </SpringPressable>
 
-              {/* Timestamps */}
-              <View style={styles.timeRow}>
-                <Text style={[styles.timeText, { color: theme.textSecondary }]}>
-                  {pick(`Diklaim ${formatTime(order.claimed_at)}`, `Claimed ${formatTime(order.claimed_at)}`)}
-                </Text>
-                {order.completed_at ? (
-                  <Text style={[styles.timeText, { color: theme.freshInk }]}>
-                    {pick(`· Selesai ${formatTime(order.completed_at)}`, `· Completed ${formatTime(order.completed_at)}`)}
-                  </Text>
-                ) : null}
-              </View>
-
-              {/* Visual Stepper */}
+              {/* Connected Progress Stepper */}
               {order.status === 'cancelled' ? (
                 <View style={[styles.cancelledBar, { backgroundColor: theme.urgentSoft }]}>
-                  <Ionicons name="close-circle" size={16} color={theme.urgentInk} />
+                  <Ionicons name="close-circle" size={15} color={theme.urgentInk} />
                   <Text style={[styles.cancelledText, { color: theme.urgentInk }]}>
                     {pick('Pesanan dibatalkan', 'Order cancelled')}
                   </Text>
@@ -377,22 +403,46 @@ function OrdersList({ status }: { status?: string }) {
                 <View style={[styles.stepperBox, { backgroundColor: theme.muted }]}>
                   {orderSteps.map((step, i) => {
                     const reached = i <= currentStep;
+                    const lineDone = i < currentStep;
                     return (
-                      <View key={step.status} style={styles.stepItem}>
-                        <View
-                          style={[
-                            styles.stepDot,
-                            {
-                              backgroundColor: reached ? theme.primary : theme.card,
-                              borderColor: reached ? theme.primary : theme.border,
-                            },
-                          ]}
-                        >
-                          {reached ? (
-                            <Ionicons name="checkmark" size={11} color={theme.primaryForeground} />
-                          ) : null}
+                      <View key={step.status} style={styles.stepCol}>
+                        <View style={styles.stepTrackRow}>
+                          {i > 0 ? (
+                            <View
+                              style={[
+                                styles.stepLine,
+                                { backgroundColor: reached ? theme.primary : theme.border },
+                              ]}
+                            />
+                          ) : (
+                            <View style={styles.stepLineSpacer} />
+                          )}
+                          <View
+                            style={[
+                              styles.stepDot,
+                              {
+                                backgroundColor: reached ? theme.primary : theme.card,
+                                borderColor: reached ? theme.primary : theme.border,
+                              },
+                            ]}
+                          >
+                            {reached ? (
+                              <Ionicons name="checkmark" size={11} color={theme.primaryForeground} />
+                            ) : null}
+                          </View>
+                          {i < orderSteps.length - 1 ? (
+                            <View
+                              style={[
+                                styles.stepLine,
+                                { backgroundColor: lineDone ? theme.primary : theme.border },
+                              ]}
+                            />
+                          ) : (
+                            <View style={styles.stepLineSpacer} />
+                          )}
                         </View>
                         <Text
+                          numberOfLines={1}
                           style={[
                             styles.stepLabel,
                             { color: reached ? theme.text : theme.textSecondary },
@@ -406,83 +456,120 @@ function OrdersList({ status }: { status?: string }) {
                 </View>
               )}
 
-              {donation && ['pending', 'in_transit'].includes(order.status) ? (
-                <Freshness expiry={donation.expiry_time} />
-              ) : null}
-
-              {donation?.latitude != null && donation.longitude != null ? (
-                <PickupMap latitude={donation.latitude} longitude={donation.longitude} />
-              ) : null}
-
-              {/* Actions */}
-              <View style={styles.actionsStack}>
-                {(order.status === 'pending' || order.status === 'in_transit') ? (
-                  <View style={styles.actionsRow}>
-                    <Pressable
-                      disabled={busy}
-                      onPress={() =>
-                        setPendingAction({
-                          order,
-                          next: order.status === 'pending' ? 'in_transit' : 'completed',
-                        })
-                      }
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.primaryBtn,
-                        { backgroundColor: theme.primary, opacity: busy ? 0.6 : pressed ? 0.85 : 1 },
-                      ]}
-                    >
-                      {busy ? (
-                        <ActivityIndicator color={theme.primaryForeground} size="small" />
-                      ) : (
-                        <>
-                          <Ionicons
-                            name={order.status === 'pending' ? 'navigate-outline' : 'checkmark-done-outline'}
-                            size={17}
-                            color={theme.primaryForeground}
-                          />
-                          <Text style={[styles.btnLabel, { color: theme.primaryForeground }]}>
-                            {order.status === 'pending'
-                              ? pick('Mulai penjemputan', 'Start pickup')
-                              : pick('Tandai selesai', 'Mark completed')}
-                          </Text>
-                        </>
-                      )}
-                    </Pressable>
-
-                    <Pressable
-                      disabled={busy}
-                      onPress={() => setPendingAction({ order, next: 'cancelled' })}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.dangerBtn,
-                        { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : pressed ? 0.8 : 1 },
-                      ]}
-                    >
-                      <Ionicons name="close-circle-outline" size={17} color={theme.destructiveInk} />
-                      <Text style={[styles.btnLabel, { color: theme.destructiveInk }]}>
-                        {pick('Batalkan', 'Cancel')}
-                      </Text>
-                    </Pressable>
+              {/* Active Pickup Info: Address + Quick Directions + Freshness */}
+              {donation && isActive ? (
+                <View style={styles.pickupInfo}>
+                  <View style={styles.addressRow}>
+                    <Ionicons name="location-outline" size={14} color={theme.primary} style={{ marginTop: 2 }} />
+                    <Text style={[styles.addressText, { color: theme.textSecondary }]} numberOfLines={2}>
+                      {donation.pickup_address}
+                    </Text>
+                    {donation.latitude != null && donation.longitude != null ? (
+                      <SpringPressable
+                        scaleTo={0.92}
+                        accessibilityRole="link"
+                        accessibilityLabel={pick('Buka rute di Maps', 'Open directions in Maps')}
+                        onPress={() => {
+                          const lat = donation.latitude!;
+                          const lng = donation.longitude!;
+                          const url =
+                            Platform.OS === 'ios'
+                              ? `http://maps.apple.com/?daddr=${lat},${lng}`
+                              : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+                          void Linking.openURL(url);
+                        }}
+                        style={[styles.mapChip, { backgroundColor: theme.secondary }]}
+                      >
+                        <Ionicons name="navigate" size={12} color={theme.primary} />
+                        <Text style={[styles.mapChipText, { color: theme.primary }]}>
+                          {pick('Rute', 'Maps')}
+                        </Text>
+                      </SpringPressable>
+                    ) : null}
                   </View>
-                ) : null}
+                  <Freshness expiry={donation.expiry_time} />
+                </View>
+              ) : null}
 
-                <Pressable
-                  onPress={() =>
-                    router.push({ pathname: '/partner/donation/[id]', params: { id: order.donation_id } })
-                  }
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.detailBtn,
-                    { borderColor: theme.border, backgroundColor: theme.muted, opacity: pressed ? 0.8 : 1 },
-                  ]}
-                >
-                  <Ionicons name="document-text-outline" size={16} color={theme.primary} />
-                  <Text style={[styles.detailBtnText, { color: theme.primary }]}>
-                    {pick('Lihat detail donasi & ulasan', 'View donation details & reviews')}
+              {/* Completed timestamp */}
+              {order.completed_at ? (
+                <View style={styles.completedMeta}>
+                  <Ionicons name="checkmark-circle" size={14} color={theme.freshInk} />
+                  <Text style={[styles.completedText, { color: theme.freshInk }]}>
+                    {pick(`Selesai disalurkan ${formatTime(order.completed_at)}`, `Delivered ${formatTime(order.completed_at)}`)}
                   </Text>
-                </Pressable>
-              </View>
+                </View>
+              ) : null}
+
+              {/* Contextual Actions */}
+              {isActive ? (
+                <View style={styles.actionsRow}>
+                  <SpringPressable
+                    disabled={busy}
+                    scaleTo={0.96}
+                    haptic="impact"
+                    onPress={() => {
+                      setPickupCodeInput('');
+                      setPickupCodeError(null);
+                      setPendingAction({
+                        order,
+                        next: order.status === 'pending' ? 'in_transit' : 'completed',
+                      });
+                    }}
+                    accessibilityRole="button"
+                    style={[
+                      styles.primaryBtn,
+                      { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 },
+                    ]}
+                  >
+                    {busy ? (
+                      <ActivityIndicator color={theme.primaryForeground} size="small" />
+                    ) : (
+                      <>
+                        <Ionicons
+                          name={order.status === 'pending' ? 'navigate-outline' : 'checkmark-done-outline'}
+                          size={16}
+                          color={theme.primaryForeground}
+                        />
+                        <Text style={[styles.btnLabel, { color: theme.primaryForeground }]}>
+                          {order.status === 'pending'
+                            ? pick('Mulai jemput', 'Start pickup')
+                            : pick('Tandai selesai', 'Mark completed')}
+                        </Text>
+                      </>
+                    )}
+                  </SpringPressable>
+
+                  <SpringPressable
+                    disabled={busy}
+                    scaleTo={0.96}
+                    onPress={() => setPendingAction({ order, next: 'cancelled' })}
+                    accessibilityRole="button"
+                    style={[
+                      styles.dangerBtn,
+                      { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : 1 },
+                    ]}
+                  >
+                    <Ionicons name="close-circle-outline" size={16} color={theme.destructiveInk} />
+                    <Text style={[styles.btnLabel, { color: theme.destructiveInk }]}>
+                      {pick('Batal', 'Cancel')}
+                    </Text>
+                  </SpringPressable>
+                </View>
+              ) : order.status === 'completed' ? (
+                <SpringPressable
+                  onPress={openDetail}
+                  scaleTo={0.97}
+                  accessibilityRole="button"
+                  style={[styles.reviewBtn, { backgroundColor: theme.secondary }]}
+                >
+                  <Ionicons name="star-outline" size={15} color={theme.primary} />
+                  <Text style={[styles.reviewBtnText, { color: theme.primary }]}>
+                    {pick('Lihat detail & beri ulasan', 'View details & leave review')}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={15} color={theme.primary} />
+                </SpringPressable>
+              ) : null}
             </Card>
           );
         },
@@ -542,17 +629,10 @@ function OrdersList({ status }: { status?: string }) {
             : pendingAction?.next === 'completed'
               ? [
                   {
-                    icon: 'checkmark-circle',
+                    icon: 'key-outline',
                     text: pick(
-                      'Pastikan makanan sudah selesai diambil dan disalurkan ke penerima.',
-                      'Make sure the food has been picked up and distributed to recipients.'
-                    ),
-                  },
-                  {
-                    icon: 'lock-closed',
-                    text: pick(
-                      'Status pesanan tidak bisa diubah lagi setelah ditandai selesai.',
-                      'Order status cannot be changed after it is marked completed.'
+                      'Minta kode serah-terima 4 digit dari penyedia makanan di lokasi penjemputan.',
+                      'Ask the food provider for the 4-digit handover code at pickup.'
                     ),
                   },
                 ]
@@ -585,12 +665,67 @@ function OrdersList({ status }: { status?: string }) {
             ? pick('Kembali, jangan batalkan', 'Go back, keep order')
             : pick('Batal', 'Cancel')
         }
+        confirmDisabled={
+          pendingAction?.next === 'completed' && pickupCodeInput.trim().length !== 4
+        }
         loading={updatingId !== null}
         onConfirm={() => {
-          if (pendingAction) void updateStatus(pendingAction.order, pendingAction.next);
+          if (pendingAction) {
+            void updateStatus(
+              pendingAction.order,
+              pendingAction.next,
+              pendingAction.next === 'completed' ? pickupCodeInput : undefined
+            );
+          }
         }}
-        onClose={() => setPendingAction(null)}
-      />
+        onClose={() => {
+          setPendingAction(null);
+          setPickupCodeInput('');
+          setPickupCodeError(null);
+        }}
+      >
+        {pendingAction?.next === 'completed' ? (
+          <View style={styles.codeInputBlock}>
+            <Text style={[styles.codeInputLabel, { color: theme.text }]}>
+              {pick('Masukkan kode 4 digit dari penyedia', 'Enter 4-digit code from provider')}
+            </Text>
+            <TextInput
+              value={pickupCodeInput}
+              onChangeText={(text) => {
+                const digits = text.replace(/[^0-9]/g, '').slice(0, 4);
+                setPickupCodeInput(digits);
+                if (pickupCodeError) setPickupCodeError(null);
+              }}
+              keyboardType="number-pad"
+              maxLength={4}
+              placeholder="••••"
+              placeholderTextColor={theme.textSecondary}
+              textAlign="center"
+              accessibilityLabel={pick('Kode serah-terima 4 digit', '4-digit handover code')}
+              style={[
+                styles.codeInput,
+                {
+                  color: theme.text,
+                  backgroundColor: theme.muted,
+                  borderColor: pickupCodeError
+                    ? theme.destructive
+                    : pickupCodeInput.length === 4
+                      ? theme.fresh
+                      : theme.border,
+                },
+              ]}
+            />
+            {pickupCodeError ? (
+              <View style={styles.codeErrorRow}>
+                <Ionicons name="alert-circle" size={14} color={theme.destructiveInk} />
+                <Text style={[styles.codeErrorText, { color: theme.destructiveInk }]}>
+                  {pickupCodeError}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </ConfirmSheet>
     </Screen>
     <ConfettiBurst burstKey={confettiKey} />
     </View>
@@ -598,65 +733,69 @@ function OrdersList({ status }: { status?: string }) {
 }
 
 const styles = StyleSheet.create({
-  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusBleed: { marginHorizontal: -20 },
+  statusRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   statusTab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
   statusTabDot: { width: 7, height: 7, borderRadius: 4 },
-  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
-  orderCard: { padding: 15, gap: 12 },
-  headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
-  headerCopy: { flex: 1, gap: 4 },
-  name: { fontFamily: jakartaFont('bold'), fontSize: 16.5, letterSpacing: -0.3 },
-  providerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  orderCard: { padding: 14, gap: 11 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  thumb: { width: 64, height: 64, borderRadius: 15 },
+  thumbPlaceholder: {
+    width: 64,
+    height: 64,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topCopy: { flex: 1, minWidth: 0, gap: 3.5 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  name: { flex: 1, fontFamily: jakartaFont('extrabold'), fontSize: 15.5, letterSpacing: -0.3 },
+  providerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   providerText: { flex: 1, fontFamily: jakartaFont('semibold'), fontSize: 12.5 },
+  metaCompact: { fontFamily, fontSize: 12 },
+
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
+    gap: 4.5,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
     borderRadius: 999,
   },
-  statusPillDot: { width: 6, height: 6, borderRadius: 3 },
-  statusPillText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
-
-  metaGroup: { gap: 6 },
-  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  infoPill: { paddingHorizontal: 8.5, paddingVertical: 3.5, borderRadius: 999 },
-  infoPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
-  addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
-  addressText: { flex: 1, fontFamily, fontSize: 13, lineHeight: 18 },
-
-  timeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  timeText: { fontFamily, fontSize: 12 },
+  statusPillDot: { width: 5.5, height: 5.5, borderRadius: 3 },
+  statusPillText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
 
   cancelledBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 6,
     paddingHorizontal: 11,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: 12,
   },
-  cancelledText: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  cancelledText: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
   stepperBox: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
+    alignItems: 'flex-start',
+    paddingHorizontal: 8,
     paddingVertical: 10,
     borderRadius: 14,
   },
-  stepItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  stepCol: { flex: 1, alignItems: 'center', gap: 5 },
+  stepTrackRow: { width: '100%', flexDirection: 'row', alignItems: 'center' },
+  stepLine: { flex: 1, height: 2, borderRadius: 1 },
+  stepLineSpacer: { flex: 1 },
   stepDot: {
     width: 20,
     height: 20,
@@ -665,17 +804,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepLabel: { fontFamily: jakartaFont('bold'), fontSize: 12 },
+  stepLabel: { fontFamily: jakartaFont('bold'), fontSize: 11, textAlign: 'center' },
 
-  actionsStack: { gap: 8 },
+  pickupInfo: { gap: 8 },
+  addressRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  addressText: { flex: 1, fontFamily, fontSize: 12.5, lineHeight: 18 },
+  mapChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  mapChipText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+
+  completedMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  completedText: { fontFamily: jakartaFont('semibold'), fontSize: 12 },
+
   actionsRow: { flexDirection: 'row', gap: 8 },
   primaryBtn: {
-    flex: 1.4,
+    flex: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: 13,
     paddingHorizontal: 12,
   },
@@ -685,27 +839,63 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: 13,
     paddingHorizontal: 10,
   },
   btnLabel: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
-  detailBtn: {
+  reviewBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: 42,
+    minHeight: 40,
     borderRadius: 12,
-    borderWidth: 1,
     paddingHorizontal: 12,
   },
-  detailBtnText: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
+  reviewBtnText: { fontFamily: jakartaFont('bold'), fontSize: 13 },
 
-  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 12 },
   emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   emptyTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16 },
   empty: { fontFamily, fontSize: 13.5, lineHeight: 20, textAlign: 'center', maxWidth: 280 },
+  emptyCta: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 999,
+  },
+  emptyCtaText: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
+
+  codeInputBlock: { gap: 8 },
+  codeInputLabel: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  codeInput: {
+    height: 56,
+    borderRadius: 15,
+    borderWidth: 1.5,
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 28,
+    letterSpacing: 14,
+    paddingHorizontal: 16,
+  },
+  codeErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  codeErrorText: {
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 12.5,
+    textAlign: 'center',
+  },
 });
 
 const PAGE_SIZE = 10;

@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { fontFamily, jakartaFont, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { unitLabel, useLanguage } from '@/lib/i18n';
 import type { MapDonationItem } from './donations-map';
+import { SpringPressable } from './spring-pressable';
 
 export function DonationsMap({
   donations,
@@ -42,15 +43,16 @@ export function DonationsMap({
           key={item.id}
           style={[styles.rowCard, { backgroundColor: theme.card, borderColor: theme.border }]}
         >
-          <Pressable style={styles.copy} onPress={() => onSelectDonation(item.id)} accessibilityRole="button">
+          <SpringPressable style={styles.copy} scaleTo={0.98} onPress={() => onSelectDonation(item.id)} accessibilityRole="button">
             <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
               {item.food_name}
             </Text>
             <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>
               {item.profiles?.organization_name ?? pick('Penyedia', 'Provider')} · {item.quantity} {unitLabel(item.unit, lang)}
             </Text>
-          </Pressable>
-          <Pressable
+          </SpringPressable>
+          <SpringPressable
+            scaleTo={0.93}
             onPress={() =>
               Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${item.latitude},${item.longitude}`)
             }
@@ -59,7 +61,7 @@ export function DonationsMap({
           >
             <Ionicons name="navigate-outline" size={16} color={theme.primary} />
             <Text style={[styles.mapBtnText, { color: theme.primary }]}>Maps</Text>
-          </Pressable>
+          </SpringPressable>
         </View>
       ))}
     </View>

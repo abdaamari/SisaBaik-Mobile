@@ -30,7 +30,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { hapticSelection } from '@/lib/haptics';
 
 const CAPSULE_HEIGHT = 64;
-const PILL_INSET = 5;
+const PILL_INSET_X = 3;
+const PILL_INSET_Y = 5;
 
 export function useKeyboardVisible() {
   const [visible, setVisible] = useState(false);
@@ -131,6 +132,8 @@ function FloatingTabItem({
         </View>
         <Text
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.82}
           style={[
             styles.label,
             {
@@ -194,7 +197,7 @@ export function FloatingGlassTabBar({
       return;
     }
 
-    const targetX = activeVisibleIndex * tabWidth + PILL_INSET;
+    const targetX = activeVisibleIndex * tabWidth + PILL_INSET_X;
     if (reducedMotion || indicatorOpacity.get() === 0) {
       indicatorX.set(targetX);
       indicatorOpacity.set(1);
@@ -246,7 +249,7 @@ export function FloatingGlassTabBar({
   }, []);
 
   const bottomOffset = Math.max(insets.bottom, 12);
-  const pillWidth = Math.max(0, tabWidth - PILL_INSET * 2);
+  const pillWidth = Math.max(0, tabWidth - PILL_INSET_X * 2);
 
   const handleOuterLayout = (event: LayoutChangeEvent) => {
     onHeightChange?.(event.nativeEvent.layout.height);
@@ -435,7 +438,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingTop: 8,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     alignItems: 'center',
   },
   capsuleShadow: {
@@ -500,22 +503,25 @@ const styles = StyleSheet.create({
   slidingPill: {
     position: 'absolute',
     left: 0,
-    top: PILL_INSET,
-    bottom: PILL_INSET,
+    top: PILL_INSET_Y,
+    bottom: PILL_INSET_Y,
     borderRadius: 27,
     borderWidth: StyleSheet.hairlineWidth,
   },
   tabItem: {
     flex: 1,
+    minWidth: 0,
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: PILL_INSET_X + 3,
+    overflow: 'hidden',
   },
   tabItemInner: {
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    paddingHorizontal: 4,
   },
   iconSlot: {
     position: 'relative',
@@ -523,9 +529,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontSize: 10.5,
-    lineHeight: 14,
-    letterSpacing: 0.1,
+    fontSize: 10,
+    lineHeight: 13,
+    letterSpacing: -0.15,
+    textAlign: 'center',
   },
   badge: {
     position: 'absolute',

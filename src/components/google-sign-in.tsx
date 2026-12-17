@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { fontFamily, jakartaFont, Spacing } from '@/constants/theme';
@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { signInWithGoogle } from '@/lib/google-auth';
 import { hapticImpact } from '@/lib/haptics';
 import { useLanguage } from '@/lib/i18n';
+import { SpringPressable } from './spring-pressable';
 
 function GoogleLogo({ size = 20 }: { size?: number }) {
   return (
@@ -71,19 +72,20 @@ export function GoogleSignIn({ onSuccess }: { onSuccess: (role: 'provider' | 'pa
         </View>
       ) : null}
 
-      <Pressable
+      <SpringPressable
         onPress={handlePress}
         disabled={loading}
+        scaleTo={0.97}
+        haptic={false}
         accessibilityRole="button"
         accessibilityLabel={pick('Lanjutkan dengan Google', 'Continue with Google')}
-        style={({ pressed }) => [
+        style={[
           styles.button,
           isDark ? styles.buttonDark : styles.buttonLight,
           {
             borderColor: theme.border,
             backgroundColor: isDark ? theme.card : '#FFFFFF',
-            opacity: loading ? 0.65 : pressed ? 0.92 : 1,
-            transform: [{ scale: pressed && !loading ? 0.985 : 1 }],
+            opacity: loading ? 0.65 : 1,
           },
         ]}
       >
@@ -99,7 +101,7 @@ export function GoogleSignIn({ onSuccess }: { onSuccess: (role: 'provider' | 'pa
             ? pick('Menghubungkan…', 'Connecting…')
             : pick('Lanjutkan dengan Google', 'Continue with Google')}
         </Text>
-      </Pressable>
+      </SpringPressable>
 
       <View style={styles.divider}>
         <View style={[styles.line, { backgroundColor: theme.border }]} />

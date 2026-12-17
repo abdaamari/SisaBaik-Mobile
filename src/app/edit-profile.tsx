@@ -7,7 +7,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,7 +17,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { Chip, TextField } from '@/components/form';
-import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
+import { SpringPressable } from '@/components/spring-pressable';
+import { jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { validUsername } from '@/lib/feature-rules';
@@ -166,28 +166,19 @@ function ProfileEditor() {
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.topBar}>
-            <Pressable
+            <SpringPressable
               onPress={() => router.back()}
+              scaleTo={0.9}
               accessibilityRole="button"
               accessibilityLabel={pick('Kembali', 'Back')}
-              style={({ pressed }) => [
-                styles.back,
-                { backgroundColor: theme.card, borderColor: theme.border, opacity: pressed ? 0.78 : 1 },
-              ]}
+              style={[styles.back, { backgroundColor: theme.card, borderColor: theme.border }]}
             >
               <Ionicons name="arrow-back" size={20} color={theme.text} />
-            </Pressable>
+            </SpringPressable>
             <View style={styles.headerCopy}>
               <Text style={[styles.title, { color: theme.text }]}>{pick('Edit profil', 'Edit profile')}</Text>
             </View>
           </View>
-
-          <Text style={[styles.description, { color: theme.textSecondary }]}>
-            {pick(
-              'Perubahan nama organisasi dan kontak langsung terlihat oleh mitra atau penyedia lain.',
-              'Changes to your organization name and contact details are immediately visible to other partners or providers.'
-            )}
-          </Text>
 
           {/* Avatar Card */}
           <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -207,8 +198,9 @@ function ProfileEditor() {
                 )}
               </View>
               <View style={styles.avatarActions}>
-                <Pressable
+                <SpringPressable
                   accessibilityRole="button"
+                  scaleTo={0.94}
                   onPress={async () => {
                     try {
                       const image = await pickImage();
@@ -223,34 +215,29 @@ function ProfileEditor() {
                       );
                     }
                   }}
-                  style={({ pressed }) => [
-                    styles.avatarBtn,
-                    { backgroundColor: theme.secondary, opacity: pressed ? 0.8 : 1 },
-                  ]}
+                  style={[styles.avatarBtn, { backgroundColor: theme.secondary }]}
                 >
                   <Ionicons name="camera-outline" size={16} color={theme.primary} />
                   <Text style={[styles.avatarBtnText, { color: theme.primary }]}>
                     {previewUri ? pick('Ganti foto', 'Change photo') : pick('Pilih foto', 'Choose photo')}
                   </Text>
-                </Pressable>
+                </SpringPressable>
 
                 {previewUri ? (
-                  <Pressable
+                  <SpringPressable
                     accessibilityRole="button"
+                    scaleTo={0.94}
                     onPress={() => {
                       setPhoto(null);
                       setRemovePhoto(true);
                     }}
-                    style={({ pressed }) => [
-                      styles.avatarBtn,
-                      { backgroundColor: theme.destructiveSoft, opacity: pressed ? 0.8 : 1 },
-                    ]}
+                    style={[styles.avatarBtn, { backgroundColor: theme.destructiveSoft }]}
                   >
                     <Ionicons name="trash-outline" size={16} color={theme.destructiveInk} />
                     <Text style={[styles.avatarBtnText, { color: theme.destructiveInk }]}>
                       {pick('Hapus', 'Remove')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 ) : null}
               </View>
             </View>
@@ -337,14 +324,13 @@ function ProfileEditor() {
             </View>
           ) : null}
 
-          <Pressable
+          <SpringPressable
             onPress={handleSave}
             disabled={saving}
+            scaleTo={0.97}
+            haptic="impact"
             accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.saveBtn,
-              { backgroundColor: theme.primary, opacity: saving ? 0.6 : pressed ? 0.85 : 1 },
-            ]}
+            style={[styles.saveBtn, { backgroundColor: theme.primary, opacity: saving ? 0.6 : 1 }]}
           >
             {saving ? (
               <ActivityIndicator color={theme.primaryForeground} size="small" />
@@ -356,7 +342,7 @@ function ProfileEditor() {
                 </Text>
               </>
             )}
-          </Pressable>
+          </SpringPressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -385,11 +371,6 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 32,
     letterSpacing: -0.7,
-  },
-  description: {
-    fontFamily,
-    fontSize: 14,
-    lineHeight: 21,
   },
   sectionCard: {
     borderRadius: Theme.radiusXL,

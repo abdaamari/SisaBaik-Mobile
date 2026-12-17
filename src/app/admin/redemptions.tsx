@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
 import { SearchField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -153,17 +153,17 @@ export default function AdminRedemptions() {
           const selected = filter === item.value;
           const dotColor = item.value === 'all' ? undefined : theme[STATUS[item.value].dot];
           return (
-            <Pressable
+            <SpringPressable
               key={item.value}
               onPress={() => { setFilter(item.value); setPage(1); }}
+              scaleTo={0.94}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={({ pressed }) => [
+              style={[
                 styles.statusTab,
                 {
                   backgroundColor: selected ? theme.primary : theme.card,
                   borderColor: selected ? theme.primary : theme.border,
-                  opacity: pressed ? 0.82 : 1,
                 },
               ]}
             >
@@ -183,7 +183,7 @@ export default function AdminRedemptions() {
               >
                 {item.label}
               </Text>
-            </Pressable>
+            </SpringPressable>
           );
         })}
       </ScrollView>
@@ -281,13 +281,15 @@ export default function AdminRedemptions() {
 
               {row.status === 'pending' ? (
                 <View style={styles.actions}>
-                  <Pressable
+                  <SpringPressable
                     onPress={() => confirm(row, 'fulfilled')}
                     disabled={busy}
+                    scaleTo={0.96}
+                    haptic="impact"
                     accessibilityRole="button"
-                    style={({ pressed }) => [
+                    style={[
                       styles.approveBtn,
-                      { backgroundColor: theme.primary, opacity: busy ? 0.5 : pressed ? 0.85 : 1 },
+                      { backgroundColor: theme.primary, opacity: busy ? 0.5 : 1 },
                     ]}
                   >
                     {busy ? (
@@ -300,22 +302,24 @@ export default function AdminRedemptions() {
                         </Text>
                       </>
                     )}
-                  </Pressable>
+                  </SpringPressable>
 
-                  <Pressable
+                  <SpringPressable
                     onPress={() => confirm(row, 'cancelled')}
                     disabled={busy}
+                    scaleTo={0.96}
+                    haptic="impact"
                     accessibilityRole="button"
-                    style={({ pressed }) => [
+                    style={[
                       styles.cancelBtn,
-                      { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : pressed ? 0.85 : 1 },
+                      { backgroundColor: theme.destructiveSoft, opacity: busy ? 0.5 : 1 },
                     ]}
                   >
                     <Ionicons name="close-circle-outline" size={17} color={theme.destructiveInk} />
                     <Text style={[styles.buttonLabel, { color: theme.destructiveInk }]}>
                       {pick('Batalkan', 'Cancel')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 </View>
               ) : null}
             </Card>

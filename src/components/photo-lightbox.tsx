@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { jakartaFont } from '@/constants/theme';
 import { useLanguage } from '@/lib/i18n';
+import { SpringPressable } from './spring-pressable';
 
 export function PhotoLightbox({
   uri,
@@ -33,14 +34,15 @@ export function PhotoLightbox({
         />
 
         <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 16) + 6 }]}>
-          <Pressable
+          <SpringPressable
             onPress={onClose}
+            scaleTo={0.88}
             accessibilityRole="button"
             accessibilityLabel={pick('Tutup', 'Close')}
-            style={({ pressed }) => [styles.closeBtn, { opacity: pressed ? 0.75 : 1 }]}
+            style={styles.closeBtn}
           >
             <Ionicons name="close" size={22} color="#FFFFFF" />
-          </Pressable>
+          </SpringPressable>
         </View>
 
         <View pointerEvents="none" style={styles.imageStage}>

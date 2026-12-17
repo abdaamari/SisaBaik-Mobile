@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import {
 import { PrimaryButton, SearchField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -238,15 +238,17 @@ export default function AdminVerification() {
                 </View>
               </View>
 
-              <Pressable
+              <SpringPressable
                 onPress={() => verify(partner)}
                 disabled={busyId !== null}
+                scaleTo={0.96}
+                haptic="impact"
                 accessibilityRole="button"
-                style={({ pressed }) => [
+                style={[
                   styles.verifyBtn,
                   {
                     backgroundColor: theme.primary,
-                    opacity: busyId !== null ? 0.55 : pressed ? 0.85 : 1,
+                    opacity: busyId !== null ? 0.55 : 1,
                   },
                 ]}
               >
@@ -260,7 +262,7 @@ export default function AdminVerification() {
                     </Text>
                   </>
                 )}
-              </Pressable>
+              </SpringPressable>
             </Card>
           );
         },

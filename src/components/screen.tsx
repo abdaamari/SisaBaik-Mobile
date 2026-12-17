@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { useContext, useEffect, type ComponentProps, type ReactNode } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, type FlatListProps, type StyleProp, type ViewStyle } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, View, type FlatListProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -19,10 +19,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '@/lib/i18n';
 import { AppBackground } from './app-background';
 import { NotificationBell } from './notification-bell';
+import { SpringPressable } from './spring-pressable';
 
 export function Screen<T extends { id: string }>({
   title,
-  description,
   children,
   refreshControl,
   back,
@@ -48,16 +48,21 @@ export function Screen<T extends { id: string }>({
       <View style={styles.header}>
         <View style={styles.titleRow}>
           {back ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={pick('Kembali', 'Back')} onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={styles.back}>
-              <Ionicons name="arrow-back" size={24} color={theme.primary} />
-            </Pressable>
+            <SpringPressable
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              scaleTo={0.9}
+              haptic
+              accessibilityLabel={pick('Kembali', 'Back')}
+              style={[styles.back, { backgroundColor: theme.card, borderColor: theme.border }]}
+            >
+              <Ionicons name="arrow-back" size={20} color={theme.text} />
+            </SpringPressable>
           ) : null}
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>{title}</Text>
+          <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, { color: theme.text }]}>
+            {title}
+          </Text>
           {!back ? <NotificationBell /> : null}
         </View>
-        {description ? (
-          <Text style={[styles.description, { color: theme.textSecondary }]}>{description}</Text>
-        ) : null}
       </View>
       {children}
     </View>
@@ -187,7 +192,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     maxWidth: MaxContentWidth,
     width: '100%',
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 14,
     paddingBottom: 36,
   },
   group: { gap: Spacing.three },
@@ -200,22 +206,24 @@ const styles = StyleSheet.create({
   separator: { marginBottom: Spacing.three },
   footer: { marginTop: Spacing.three },
   header: {
-    gap: Spacing.two,
-    marginBottom: 6,
+    gap: 5,
+    marginBottom: 2,
   },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  back: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   title: {
     flex: 1,
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 28,
-    lineHeight: 36,
-    letterSpacing: -0.9,
-  },
-  description: {
-    fontFamily,
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 27,
+    lineHeight: 33,
+    letterSpacing: -0.8,
   },
   card: {
     borderRadius: Theme.radiusXL,

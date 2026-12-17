@@ -1,11 +1,22 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticImpact, hapticWarning } from '@/lib/haptics';
 import { useLanguage } from '@/lib/i18n';
+import { SpringPressable } from './spring-pressable';
 
 export type ConfirmSheetTone = 'primary' | 'danger' | 'warning' | 'success';
 
@@ -23,7 +34,9 @@ export type ConfirmSheetProps = {
   bullets?: ConfirmSheetBullet[];
   confirmLabel: string;
   cancelLabel?: string;
+  confirmDisabled?: boolean;
   loading?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
 };
@@ -37,7 +50,9 @@ export function ConfirmSheet({
   bullets,
   confirmLabel,
   cancelLabel,
+  confirmDisabled = false,
   loading = false,
+  children,
   onConfirm,
   onClose,
 }: ConfirmSheetProps) {
@@ -81,7 +96,10 @@ export function ConfirmSheet({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <View style={styles.root}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <Pressable
           style={styles.backdrop}
           onPress={handleClose}
@@ -124,20 +142,24 @@ export function ConfirmSheet({
             </View>
           ) : null}
 
+          {children}
+
           <View style={styles.actions}>
-            <Pressable
-              disabled={loading}
+            <SpringPressable
+              disabled={loading || confirmDisabled}
+              scaleTo={0.965}
+              haptic={false}
               onPress={() => {
                 if (tone === 'danger') hapticWarning();
                 else hapticImpact();
                 onConfirm();
               }}
               accessibilityRole="button"
-              style={({ pressed }) => [
+              style={[
                 styles.confirmBtn,
                 {
                   backgroundColor: palette.buttonBg,
-                  opacity: loading ? 0.6 : pressed ? 0.85 : 1,
+                  opacity: loading || confirmDisabled ? 0.5 : 1,
                 },
               ]}
             >
@@ -146,26 +168,27 @@ export function ConfirmSheet({
               ) : (
                 <Text style={[styles.confirmText, { color: palette.buttonInk }]}>{confirmLabel}</Text>
               )}
-            </Pressable>
+            </SpringPressable>
 
-            <Pressable
+            <SpringPressable
               disabled={loading}
+              scaleTo={0.965}
               onPress={handleClose}
               accessibilityRole="button"
-              style={({ pressed }) => [
+              style={[
                 styles.cancelBtn,
                 {
                   backgroundColor: theme.muted,
                   borderColor: theme.border,
-                  opacity: loading ? 0.5 : pressed ? 0.8 : 1,
+                  opacity: loading ? 0.5 : 1,
                 },
               ]}
             >
               <Text style={[styles.cancelText, { color: theme.text }]}>{resolvedCancelLabel}</Text>
-            </Pressable>
+            </SpringPressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { SearchField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -99,17 +100,17 @@ function OrdersList({ status }: { status?: string }) {
           const selected = statusFilter === item;
           const dotColor = item === 'all' ? undefined : theme[STATUS[item].dot];
           return (
-            <Pressable
+            <SpringPressable
               key={item}
               onPress={() => { setStatusFilter(item); setPage(1); }}
+              scaleTo={0.94}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={({ pressed }) => [
+              style={[
                 styles.statusTab,
                 {
                   backgroundColor: selected ? theme.primary : theme.card,
                   borderColor: selected ? theme.primary : theme.border,
-                  opacity: pressed ? 0.82 : 1,
                 },
               ]}
             >
@@ -129,7 +130,7 @@ function OrdersList({ status }: { status?: string }) {
               >
                 {item === 'all' ? pick('Semua', 'All') : getStatusLabel(item)}
               </Text>
-            </Pressable>
+            </SpringPressable>
           );
         })}
       </ScrollView>

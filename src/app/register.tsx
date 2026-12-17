@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +15,7 @@ import { AccountHeader, accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { Chip, PrimaryButton, TextField } from '@/components/form';
 import { GoogleSignIn } from '@/components/google-sign-in';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
@@ -112,7 +112,8 @@ export default function Register() {
 
   const handleSubmit = async () => {
     const cleanEmail = email.trim();
-    const cleanPhone = phone.replace(/[^0-9+\s-]/g, '');
+    const trimmedPhone = phone.trim();
+    const phoneDigits = trimmedPhone.replace(/\D/g, '');
 
     if (organizationName.trim().length < 2) {
       setError(pick('Nama organisasi minimal 2 karakter.', 'Organization name must be at least 2 characters.'));
@@ -122,11 +123,15 @@ export default function Register() {
       setError(pick('Alamat minimal 5 karakter.', 'Address must be at least 5 characters.'));
       return;
     }
-    if (phone.trim() !== '' && cleanPhone !== phone.trim()) {
+    if (!trimmedPhone) {
+      setError(pick('Nomor telepon wajib diisi.', 'Phone number is required.'));
+      return;
+    }
+    if (trimmedPhone.length > 30 || !/^[0-9+\s-]+$/.test(trimmedPhone) || phoneDigits.length < 8 || phoneDigits.length > 15) {
       setError(
         pick(
-          'Format nomor telepon tidak valid. Gunakan angka, spasi, +, atau -.',
-          'Invalid phone number format. Use digits, spaces, +, or -.'
+          'Format nomor telepon tidak valid (minimal 8 digit, gunakan angka, spasi, +, atau -).',
+          'Invalid phone number format (at least 8 digits, use digits, spaces, +, or -).'
         )
       );
       return;
@@ -151,7 +156,7 @@ export default function Register() {
             role,
             organization_name: organizationName.trim(),
             organization_type: organizationType,
-            phone: cleanPhone || undefined,
+            phone: trimmedPhone,
             address: address.trim(),
           },
         },
@@ -242,9 +247,10 @@ export default function Register() {
               {ROLES.map((item) => {
                 const selected = role === item.value;
                 return (
-                  <Pressable
+                  <SpringPressable
                     key={item.value}
                     onPress={() => pickRole(item.value)}
+                    scaleTo={0.975}
                     accessibilityRole="radio"
                     accessibilityState={{ selected, checked: selected }}
                     style={[
@@ -280,7 +286,7 @@ export default function Register() {
                       size={22}
                       color={selected ? theme.primary : theme.textSecondary}
                     />
-                  </Pressable>
+                  </SpringPressable>
                 );
               })}
             </View>
@@ -331,12 +337,13 @@ export default function Register() {
             />
 
             <TextField
-              label={pick('Nomor telepon (opsional)', 'Phone number (optional)')}
+              label={pick('Nomor telepon', 'Phone number')}
               value={phone}
               onChangeText={setPhone}
               placeholder="0812xxxxxxx"
               accessibilityLabel={pick('Nomor telepon', 'Phone number')}
               keyboardType="phone-pad"
+              maxLength={30}
             />
           </View>
 

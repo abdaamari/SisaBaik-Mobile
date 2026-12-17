@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -27,7 +26,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { DONATION_CATEGORIES } from '@/lib/donations';
 import { canClaimDonation, searchFilter } from '@/lib/feature-rules';
-import { hapticSelection } from '@/lib/haptics';
 import { categoryLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
@@ -209,20 +207,20 @@ export default function PartnerDonations() {
             placeholder={pick('Cari makanan, penyedia, alamat...', 'Search food, provider, address...')}
           />
         </View>
-        <Pressable
+        <SpringPressable
           onPress={() => setShowFilters(open => !open)}
+          scaleTo={0.92}
           accessibilityRole="button"
           accessibilityLabel={pick(
             `Filter kategori dan urutan${activeFilterCount ? `, ${activeFilterCount} aktif` : ''}`,
             `Category and sort filters${activeFilterCount ? `, ${activeFilterCount} active` : ''}`
           )}
           accessibilityState={{ expanded: showFilters }}
-          style={({ pressed }) => [
+          style={[
             styles.filterToggle,
             {
               backgroundColor: showFilters || activeFilterCount > 0 ? theme.secondary : theme.card,
               borderColor: showFilters || activeFilterCount > 0 ? theme.primary : theme.input,
-              opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
@@ -238,7 +236,7 @@ export default function PartnerDonations() {
               </Text>
             </View>
           ) : null}
-        </Pressable>
+        </SpringPressable>
       </View>
 
       {showFilters ? (
@@ -248,11 +246,11 @@ export default function PartnerDonations() {
               {pick('KATEGORI MAKANAN', 'FOOD CATEGORY')}
             </Text>
             {activeFilterCount > 0 ? (
-              <Pressable onPress={resetFilters} accessibilityRole="button">
+              <SpringPressable onPress={resetFilters} scaleTo={0.92} accessibilityRole="button">
                 <Text style={[styles.resetText, { color: theme.primary }]}>
                   {pick('Reset', 'Reset')}
                 </Text>
-              </Pressable>
+              </SpringPressable>
             ) : null}
           </View>
           <View style={styles.chips}>
@@ -280,9 +278,10 @@ export default function PartnerDonations() {
             ).map(item => {
               const active = sort === item.value;
               return (
-                <Pressable
+                <SpringPressable
                   key={item.value}
                   onPress={() => { setSort(item.value); setPage(1); }}
+                  scaleTo={0.94}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   style={[styles.sortOption, active && { backgroundColor: theme.card }]}
@@ -300,7 +299,7 @@ export default function PartnerDonations() {
                   >
                     {item.label}
                   </Text>
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </View>
@@ -310,8 +309,9 @@ export default function PartnerDonations() {
       {!showFilters && activeFilterCount > 0 ? (
         <View style={styles.activeFiltersBar}>
           {category !== 'Semua' ? (
-            <Pressable
+            <SpringPressable
               onPress={() => { setCategory('Semua'); setPage(1); }}
+              scaleTo={0.92}
               accessibilityRole="button"
               style={[styles.activeTag, { backgroundColor: theme.secondary }]}
             >
@@ -322,11 +322,12 @@ export default function PartnerDonations() {
                 )}
               </Text>
               <Ionicons name="close" size={14} color={theme.secondaryForeground} />
-            </Pressable>
+            </SpringPressable>
           ) : null}
           {sort !== 'urgent' ? (
-            <Pressable
+            <SpringPressable
               onPress={() => { setSort('urgent'); setPage(1); }}
+              scaleTo={0.92}
               accessibilityRole="button"
               style={[styles.activeTag, { backgroundColor: theme.secondary }]}
             >
@@ -334,7 +335,7 @@ export default function PartnerDonations() {
                 {pick('Urutkan: Terbaru', 'Sort: Newest')}
               </Text>
               <Ionicons name="close" size={14} color={theme.secondaryForeground} />
-            </Pressable>
+            </SpringPressable>
           ) : null}
         </View>
       ) : null}
@@ -348,12 +349,10 @@ export default function PartnerDonations() {
         ).map((tab) => {
           const active = viewMode === tab.key;
           return (
-            <Pressable
+            <SpringPressable
               key={tab.key}
-              onPress={() => {
-                hapticSelection();
-                setViewMode(tab.key);
-              }}
+              onPress={() => setViewMode(tab.key)}
+              scaleTo={0.94}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               style={[styles.viewToggleBtn, active && { backgroundColor: theme.card }]}
@@ -362,7 +361,7 @@ export default function PartnerDonations() {
               <Text style={[styles.viewToggleLabel, { color: active ? theme.primary : theme.textSecondary }]}>
                 {tab.label}
               </Text>
-            </Pressable>
+            </SpringPressable>
           );
         })}
       </View>
@@ -526,16 +525,16 @@ export default function PartnerDonations() {
               <View style={[styles.cardFooter, { borderTopColor: theme.border }]}>
                 <Freshness expiry={donation.expiry_time} />
                 <View style={styles.actions}>
-                  <Pressable
+                  <SpringPressable
                     onPress={() => openChat(donation.id)}
                     disabled={!canAct || chatId === donation.id}
                     accessibilityRole="button"
-                    style={({ pressed }) => [
+                    style={[
                       styles.chat,
                       {
                         borderColor: theme.border,
                         backgroundColor: theme.muted,
-                        opacity: !canAct || chatId === donation.id ? 0.5 : pressed ? 0.8 : 1,
+                        opacity: !canAct || chatId === donation.id ? 0.5 : 1,
                       },
                     ]}
                   >
@@ -549,18 +548,20 @@ export default function PartnerDonations() {
                         </Text>
                       </>
                     )}
-                  </Pressable>
+                  </SpringPressable>
 
-                  <Pressable
+                  <SpringPressable
                     accessibilityRole="button"
                     accessibilityState={{ disabled: !canAct || busy }}
                     disabled={!canAct || busy}
+                    scaleTo={0.96}
+                    haptic="impact"
                     onPress={() => setClaimTarget(donation)}
-                    style={({ pressed }) => [
+                    style={[
                       styles.claim,
                       {
                         backgroundColor: !canAct ? theme.muted : theme.primary,
-                        opacity: busy ? 0.6 : pressed && canAct ? 0.85 : 1,
+                        opacity: busy ? 0.6 : 1,
                       },
                     ]}
                   >
@@ -583,7 +584,7 @@ export default function PartnerDonations() {
                         </Text>
                       </>
                     )}
-                  </Pressable>
+                  </SpringPressable>
                 </View>
               </View>
             </Card>

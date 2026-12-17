@@ -5,10 +5,12 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import Animated, { useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { DonationGallery, MealArt, Steps } from '@/components/beranda';
 import { Brand } from '@/components/brand';
+import { HeroCard } from '@/components/hero-card';
+import { SpringPressable } from '@/components/spring-pressable';
 import { jakartaFont } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -79,51 +81,52 @@ export default function Landing() {
     </Pressable>
   ));
   const register = (
-    <Pressable
+    <SpringPressable
       accessibilityRole="button"
+      scaleTo={0.965}
+      haptic="impact"
       onPress={() => router.push('/register')}
-      style={({ pressed, hovered }) => [
-        styles.cta, !wide && styles.compact, { backgroundColor: theme.primary, opacity: pressed ? 0.8 : hovered ? 0.92 : 1 },
-      ]}
+      style={[styles.cta, !wide && styles.compact, { backgroundColor: theme.primary }]}
     >
       <Text style={[styles.ctaLabel, { color: theme.primaryForeground }]}>
         {pick('Daftar Gratis', 'Sign Up Free')}
       </Text>
       {width >= 360 ? <Ionicons name="arrow-forward" size={20} color={theme.primaryForeground} /> : null}
-    </Pressable>
+    </SpringPressable>
   );
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <View style={[container, styles.between, { minHeight: wide ? 84 : 70 }]}>
-          <Pressable accessibilityRole="link" accessibilityLabel={pick('SisaBaik, beranda', 'SisaBaik, home')} onPress={() => jumpTo(0)}>
+          <SpringPressable accessibilityRole="link" scaleTo={0.96} accessibilityLabel={pick('SisaBaik, beranda', 'SisaBaik, home')} onPress={() => jumpTo(0)}>
             <Brand />
-          </Pressable>
+          </SpringPressable>
           {wide ? <View style={styles.links}>{navigation}</View> : null}
           <View style={styles.row}>
-            <Pressable
+            <SpringPressable
               accessibilityRole="button"
+              scaleTo={0.95}
+              haptic="impact"
               onPress={() => { setMenu(false); router.push('/login'); }}
-              style={({ pressed, hovered }) => [
-                styles.login, !wide && { paddingHorizontal: 15 }, { backgroundColor: theme.primary, opacity: pressed || hovered ? 0.84 : 1 },
-              ]}
+              style={[styles.login, !wide && { paddingHorizontal: 15 }, { backgroundColor: theme.primary }]}
             >
               <Text style={[styles.loginLabel, { color: theme.primaryForeground }]}>
                 {pick('Masuk', 'Sign In')}
               </Text>
               {wide ? <Ionicons name="arrow-forward" size={18} color={theme.primaryForeground} /> : null}
-            </Pressable>
+            </SpringPressable>
             {!wide ? (
-              <Pressable
+              <SpringPressable
                 accessibilityRole="button"
                 accessibilityLabel={pick('Menu navigasi', 'Navigation menu')}
                 accessibilityState={{ expanded: menu }}
+                scaleTo={0.9}
                 onPress={() => setMenu(!menu)}
                 style={styles.menu}
               >
                 <Ionicons name={menu ? 'close' : 'menu'} size={26} color={theme.text} />
-              </Pressable>
+              </SpringPressable>
             ) : null}
           </View>
         </View>
@@ -164,18 +167,17 @@ export default function Landing() {
             </Text>
             <View style={[styles.actions, !wide && { width: '100%', maxWidth: 390, gap: 10 }]}>
               {register}
-              <Pressable
+              <SpringPressable
                 accessibilityRole="button"
+                scaleTo={0.965}
                 onPress={() => jumpTo(1)}
-                style={({ pressed, hovered }) => [
-                  styles.cta, styles.outline, !wide && styles.compact, { borderColor: theme.primary, backgroundColor: pressed || hovered ? theme.secondary : 'transparent' },
-                ]}
+                style={[styles.cta, styles.outline, !wide && styles.compact, { borderColor: theme.primary, backgroundColor: 'transparent' }]}
               >
                 {width >= 360 ? <Ionicons name="basket-outline" size={20} color={theme.primary} /> : null}
                 <Text style={[styles.ctaLabel, { color: theme.primary }]}>
                   {pick('Lihat Donasi', 'Browse Donations')}
                 </Text>
-              </Pressable>
+              </SpringPressable>
             </View>
           </View>
           <MealArt wide={wide} />
@@ -233,23 +235,7 @@ export default function Landing() {
           </View>
         </View>
         <View style={[container, styles.section]}>
-          <View style={[styles.closingCard, { backgroundColor: isDark ? '#17325C' : theme.primary }]}>
-            <Svg
-              pointerEvents="none"
-              width="100%"
-              height="100%"
-              viewBox="0 0 360 220"
-              preserveAspectRatio="xMaxYMid slice"
-              style={StyleSheet.absoluteFill}
-            >
-              <Circle cx={320} cy={30} r={96} fill="#FFFFFF" fillOpacity={0.09} />
-              <Circle cx={38} cy={190} r={78} fill="#FFEBB7" fillOpacity={0.12} />
-              <Path
-                d="M-20 175 C 85 130, 195 210, 380 140 L 380 230 L -20 230 Z"
-                fill="#0A2766"
-                fillOpacity={0.22}
-              />
-            </Svg>
+          <HeroCard contentStyle={styles.closingCardContent}>
             <View style={styles.closingBadge}>
               <Ionicons name="sparkles" size={14} color="#FFEBB7" />
               <Text style={styles.closingBadgeText}>
@@ -265,14 +251,12 @@ export default function Landing() {
                 'Join now and help rescue good food around you.'
               )}
             </Text>
-            <Pressable
+            <SpringPressable
               accessibilityRole="button"
+              scaleTo={0.965}
+              haptic="impact"
               onPress={() => router.push('/register')}
-              style={({ pressed, hovered }) => [
-                styles.closingCta,
-                isDark && { backgroundColor: theme.primary },
-                { opacity: pressed ? 0.85 : hovered ? 0.92 : 1 },
-              ]}
+              style={[styles.closingCta, isDark && { backgroundColor: theme.primary }]}
             >
               <Text style={[styles.closingCtaLabel, isDark && { color: theme.primaryForeground }]}>
                 {pick('Daftar Gratis', 'Sign Up Free')}
@@ -282,17 +266,18 @@ export default function Landing() {
                 size={19}
                 color={isDark ? theme.primaryForeground : '#1449B8'}
               />
-            </Pressable>
-            <Pressable
+            </SpringPressable>
+            <SpringPressable
               accessibilityRole="link"
-              style={({ pressed }) => [styles.closingLink, { opacity: pressed ? 0.75 : 1 }]}
+              scaleTo={0.95}
+              style={styles.closingLink}
               onPress={() => router.push('/login')}
             >
               <Text style={styles.closingLinkText}>
                 {pick('Saya sudah punya akun', 'I already have an account')}
               </Text>
-            </Pressable>
-          </View>
+            </SpringPressable>
+          </HeroCard>
         </View>
         <View style={[container, styles.footer, { borderTopColor: theme.border }]}>
           <Brand />
@@ -338,13 +323,11 @@ const styles = StyleSheet.create({
   goalIconBox: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   equal: { flex: 1 },
   goalTitle: { fontFamily: jakartaFont('bold'), fontSize: 19, lineHeight: 27, letterSpacing: -0.4 },
-  closingCard: {
-    borderRadius: 28,
-    padding: 28,
+  closingCardContent: {
+    paddingHorizontal: 24,
+    paddingVertical: 26,
     alignItems: 'center',
-    gap: 14,
-    overflow: 'hidden',
-    boxShadow: '0 14px 32px rgba(24, 93, 220, 0.22)',
+    gap: 13,
   },
   closingBadge: {
     flexDirection: 'row',

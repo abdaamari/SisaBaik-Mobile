@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
 import { fontFamily, jakartaFont, Theme } from '@/constants/theme';
@@ -10,6 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { hapticSelection } from '@/lib/haptics';
 import { categoryLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { DonationsMap as WebDonationsMap } from './donations-map.web';
+import { SpringPressable } from './spring-pressable';
 
 export type MapDonationItem = {
   id: string;
@@ -138,12 +139,13 @@ export function DonationsMap({
       </View>
 
       {/* Selected Donation Preview Card */}
-      <Pressable
+      <SpringPressable
         onPress={() => onSelectDonation(selected.id)}
+        scaleTo={0.98}
         accessibilityRole="button"
-        style={({ pressed }) => [
+        style={[
           styles.previewCard,
-          { backgroundColor: theme.card, borderColor: theme.border, opacity: pressed ? 0.85 : 1 },
+          { backgroundColor: theme.card, borderColor: theme.border },
         ]}
       >
         {selected.image_url ? (
@@ -179,7 +181,7 @@ export function DonationsMap({
         <View style={[styles.goBtn, { backgroundColor: theme.primary }]}>
           <Ionicons name="arrow-forward" size={18} color={theme.primaryForeground} />
         </View>
-      </Pressable>
+      </SpringPressable>
     </View>
   );
 }

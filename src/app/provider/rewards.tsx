@@ -5,23 +5,21 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Coin3D } from '@/components/coin-3d';
 import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
+import { HeroCard, HeroGlassStrip } from '@/components/hero-card';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
@@ -70,8 +68,6 @@ export default function ProviderRewards() {
   const theme = useTheme();
   const { lang, locale, pick } = useLanguage();
   const toast = useToast();
-  const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
   const { session, refreshProfile } = useAuth();
   const userId = session?.user.id;
 
@@ -230,7 +226,6 @@ export default function ProviderRewards() {
   };
 
   const pending = loading && !refreshing;
-  const heroBg = isDark ? '#17325C' : theme.primary;
 
   type ListRow =
     | { id: string; kind: 'reward'; reward: Reward }
@@ -526,39 +521,16 @@ export default function ProviderRewards() {
       ) : (
         <>
           {/* Points Wallet Hero Card */}
-          <View
-            style={[
-              styles.walletCard,
-              { backgroundColor: heroBg },
-              isDark ? styles.walletShadowDark : styles.walletShadowLight,
-            ]}
-          >
-            <Svg
-              pointerEvents="none"
-              width="100%"
-              height="100%"
-              viewBox="0 0 360 200"
-              preserveAspectRatio="xMaxYMid slice"
-              style={StyleSheet.absoluteFill}
-            >
-              <Circle cx={318} cy={28} r={96} fill="#FFEBB7" fillOpacity={0.14} />
-              <Circle cx={42} cy={182} r={74} fill="#FFFFFF" fillOpacity={0.07} />
-              <Path
-                d="M-10 155 C 90 120, 200 195, 370 125 L 370 210 L -10 210 Z"
-                fill="#0A2766"
-                fillOpacity={0.22}
-              />
-            </Svg>
-
+          <HeroCard>
             <View style={styles.walletTop}>
               <View style={styles.walletBadge}>
-                <Coin3D size={15} />
+                <Coin3D size={14} />
                 <Text style={styles.walletBadgeText}>
                   {pick('Saldo Poin Kebaikan', 'Kindness Points Balance')}
                 </Text>
               </View>
               <View style={styles.walletPointsRow}>
-                <Coin3D size={44} interactive />
+                <Coin3D size={38} interactive />
                 <View style={styles.walletPointsNumbers}>
                   <Text style={styles.walletPoints}>{points.toLocaleString(locale)}</Text>
                   <Text style={styles.walletUnit}>{pick('poin', 'pts')}</Text>
@@ -570,36 +542,40 @@ export default function ProviderRewards() {
             </View>
 
             <View style={styles.walletStatsRow}>
-              <View style={styles.walletStatBox}>
+              <HeroGlassStrip style={styles.walletStatStrip} contentStyle={styles.walletStatInner}>
                 <View style={styles.walletStatIcon}>
-                  <Ionicons name="trending-up" size={15} color="#81DB9F" />
+                  <Ionicons name="trending-up" size={14} color="#81DB9F" />
                 </View>
-                <View>
-                  <Text style={styles.walletStatLabel}>{pick('Terkumpul', 'Earned')}</Text>
-                  <Text style={styles.walletStatValue}>
+                <View style={styles.walletStatCopy}>
+                  <Text style={styles.walletStatLabel} numberOfLines={1}>
+                    {pick('Terkumpul', 'Earned')}
+                  </Text>
+                  <Text style={styles.walletStatValue} numberOfLines={1}>
                     {pick(
                       `${totals.earned.toLocaleString(locale)} poin`,
                       `${totals.earned.toLocaleString(locale)} pts`
                     )}
                   </Text>
                 </View>
-              </View>
-              <View style={styles.walletStatBox}>
+              </HeroGlassStrip>
+              <HeroGlassStrip style={styles.walletStatStrip} contentStyle={styles.walletStatInner}>
                 <View style={styles.walletStatIcon}>
-                  <Ionicons name="gift" size={15} color="#FFEBB7" />
+                  <Ionicons name="gift" size={14} color="#FFEBB7" />
                 </View>
-                <View>
-                  <Text style={styles.walletStatLabel}>{pick('Ditukar', 'Redeemed')}</Text>
-                  <Text style={styles.walletStatValue}>
+                <View style={styles.walletStatCopy}>
+                  <Text style={styles.walletStatLabel} numberOfLines={1}>
+                    {pick('Ditukar', 'Redeemed')}
+                  </Text>
+                  <Text style={styles.walletStatValue} numberOfLines={1}>
                     {pick(
                       `${totals.redeemed.toLocaleString(locale)} poin`,
                       `${totals.redeemed.toLocaleString(locale)} pts`
                     )}
                   </Text>
                 </View>
-              </View>
+              </HeroGlassStrip>
             </View>
-          </View>
+          </HeroCard>
 
           {/* Segmented Tab Switcher */}
           <View style={[styles.segmentBar, { backgroundColor: theme.muted, borderColor: theme.border }]}>
@@ -612,9 +588,10 @@ export default function ProviderRewards() {
             ).map((tab) => {
               const selected = activeTab === tab.key;
               return (
-                <Pressable
+                <SpringPressable
                   key={tab.key}
                   onPress={() => setActiveTab(tab.key)}
+                  scaleTo={0.94}
                   accessibilityRole="tab"
                   accessibilityState={{ selected }}
                   style={[
@@ -651,7 +628,7 @@ export default function ProviderRewards() {
                       </Text>
                     </View>
                   ) : null}
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </View>
@@ -733,126 +710,89 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
 
-  /* Points Wallet Hero Card */
-  walletCard: {
-    borderRadius: 26,
-    padding: 20,
-    gap: 18,
-    overflow: 'hidden',
-  },
-  walletShadowLight: {
-    ...Platform.select({
-      ios: {
-        shadowColor: '#134DAF',
-        shadowOpacity: 0.24,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-      },
-      android: {
-        elevation: 8,
-      },
-      default: {
-        boxShadow: '0 12px 28px rgba(24, 93, 220, 0.22)',
-      },
-    }),
-  },
-  walletShadowDark: {
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000000',
-        shadowOpacity: 0.36,
-        shadowRadius: 18,
-        shadowOffset: { width: 0, height: 10 },
-      },
-      android: {
-        elevation: 8,
-      },
-      default: {
-        boxShadow: '0 12px 28px rgba(0, 0, 0, 0.36)',
-      },
-    }),
-  },
+  /* Points Wallet Hero Card internals */
   walletTop: {
-    gap: 4,
+    gap: 3,
   },
   walletBadge: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255, 255, 255, 0.28)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 999,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   walletBadgeText: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('bold'),
-    fontSize: 11.5,
+    fontSize: 11,
   },
   walletPointsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
   walletPointsNumbers: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 8,
+    gap: 6,
   },
   walletPoints: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 40,
-    lineHeight: 46,
-    letterSpacing: -1.2,
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -1,
   },
   walletUnit: {
     color: 'rgba(255, 255, 255, 0.85)',
     fontFamily: jakartaFont('bold'),
-    fontSize: 17,
+    fontSize: 15,
   },
   walletHint: {
     color: 'rgba(255, 255, 255, 0.78)',
     fontFamily,
-    fontSize: 12.5,
+    fontSize: 11.5,
   },
   walletStatsRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 9,
   },
-  walletStatBox: {
+  walletStatStrip: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.24)',
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  },
+  walletStatInner: {
+    justifyContent: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8.5,
   },
   walletStatIcon: {
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
     borderRadius: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  walletStatCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   walletStatLabel: {
     color: 'rgba(255, 255, 255, 0.76)',
     fontFamily,
-    fontSize: 11.5,
+    fontSize: 11,
   },
   walletStatValue: {
     color: '#FFFFFF',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 14.5,
+    fontSize: 13.5,
   },
 
   /* Segmented Tab Switcher */

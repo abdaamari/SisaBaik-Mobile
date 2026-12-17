@@ -4,7 +4,6 @@ import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -15,6 +14,7 @@ import {
 import { Chip, SearchField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -169,20 +169,20 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
             placeholder={pick('Cari organisasi, alamat, telepon...', 'Search organization, address, phone...')}
           />
         </View>
-        <Pressable
+        <SpringPressable
           onPress={() => setShowFilters(open => !open)}
+          scaleTo={0.92}
           accessibilityRole="button"
           accessibilityLabel={pick(
             `Filter status verifikasi${extraFilterCount ? ', 1 aktif' : ''}`,
             `Verification status filter${extraFilterCount ? ', 1 active' : ''}`
           )}
           accessibilityState={{ expanded: showFilters }}
-          style={({ pressed }) => [
+          style={[
             styles.filterToggle,
             {
               backgroundColor: showFilters || extraFilterCount > 0 ? theme.secondary : theme.card,
               borderColor: showFilters || extraFilterCount > 0 ? theme.primary : theme.input,
-              opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
@@ -196,24 +196,24 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
               <Text style={[styles.filterBadgeText, { color: theme.primaryForeground }]}>1</Text>
             </View>
           ) : null}
-        </Pressable>
+        </SpringPressable>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roleTabsRow}>
         {(['all', 'provider', 'partner', 'admin'] as const).map((value) => {
           const selected = roleFilter === value;
           return (
-            <Pressable
+            <SpringPressable
               key={value}
               onPress={() => changeFilter(setRoleFilter, value)}
+              scaleTo={0.94}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={({ pressed }) => [
+              style={[
                 styles.roleTab,
                 {
                   backgroundColor: selected ? theme.primary : theme.card,
                   borderColor: selected ? theme.primary : theme.border,
-                  opacity: pressed ? 0.82 : 1,
                 },
               ]}
             >
@@ -225,7 +225,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
               >
                 {value === 'all' ? pick('Semua', 'All') : roleLabel(value, lang)}
               </Text>
-            </Pressable>
+            </SpringPressable>
           );
         })}
       </ScrollView>
@@ -237,9 +237,13 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
               {pick('STATUS VERIFIKASI', 'VERIFICATION STATUS')}
             </Text>
             {extraFilterCount > 0 ? (
-              <Pressable onPress={() => changeFilter(setVerificationFilter, 'all')} accessibilityRole="button">
+              <SpringPressable
+                onPress={() => changeFilter(setVerificationFilter, 'all')}
+                scaleTo={0.92}
+                accessibilityRole="button"
+              >
                 <Text style={[styles.resetText, { color: theme.primary }]}>{pick('Reset', 'Reset')}</Text>
-              </Pressable>
+              </SpringPressable>
             ) : null}
           </View>
           <View style={styles.chips}>
@@ -263,8 +267,9 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
 
       {!showFilters && verificationFilter !== 'all' ? (
         <View style={styles.activeFiltersBar}>
-          <Pressable
+          <SpringPressable
             onPress={() => changeFilter(setVerificationFilter, 'all')}
+            scaleTo={0.94}
             accessibilityRole="button"
             style={[styles.activeTag, { backgroundColor: theme.secondary }]}
           >
@@ -275,7 +280,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
               )}
             </Text>
             <Ionicons name="close" size={14} color={theme.secondaryForeground} />
-          </Pressable>
+          </SpringPressable>
         </View>
       ) : null}
 
@@ -398,7 +403,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
               {user.role === 'partner' || user.id !== session?.user.id ? (
                 <View style={styles.actionsRow}>
                   {user.role === 'partner' ? (
-                    <Pressable
+                    <SpringPressable
                       onPress={() =>
                         Alert.alert(
                           user.is_verified
@@ -426,12 +431,14 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                         )
                       }
                       disabled={busy}
+                      scaleTo={0.96}
+                      haptic="impact"
                       accessibilityRole="button"
-                      style={({ pressed }) => [
+                      style={[
                         styles.actionBtn,
                         {
                           backgroundColor: user.is_verified ? theme.destructiveSoft : theme.primary,
-                          opacity: busy ? 0.5 : pressed ? 0.85 : 1,
+                          opacity: busy ? 0.5 : 1,
                         },
                       ]}
                     >
@@ -454,11 +461,11 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                           </Text>
                         </>
                       )}
-                    </Pressable>
+                    </SpringPressable>
                   ) : null}
 
                   {user.id !== session?.user.id ? (
-                    <Pressable
+                    <SpringPressable
                       onPress={() =>
                         Alert.alert(
                           pick(
@@ -481,14 +488,16 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                         )
                       }
                       disabled={busy}
+                      scaleTo={0.96}
+                      haptic="impact"
                       accessibilityRole="button"
-                      style={({ pressed }) => [
+                      style={[
                         styles.actionBtn,
                         {
                           backgroundColor: theme.muted,
                           borderColor: theme.border,
                           borderWidth: 1,
-                          opacity: busy ? 0.5 : pressed ? 0.85 : 1,
+                          opacity: busy ? 0.5 : 1,
                         },
                       ]}
                     >
@@ -496,7 +505,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                       <Text style={[styles.actionLabel, { color: theme.text }]}>
                         {busy ? pick('Memperbarui…', 'Updating…') : pick('Ubah peran', 'Change role')}
                       </Text>
-                    </Pressable>
+                    </SpringPressable>
                   ) : null}
                 </View>
               ) : null}

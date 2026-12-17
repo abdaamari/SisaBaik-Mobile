@@ -35,6 +35,7 @@ import Svg, { Circle, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 
 import { useKeyboardVisible } from '@/components/role-tabs';
 import { Card } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -687,14 +688,15 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       >
         <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={[styles.chatHeader, { borderBottomColor: theme.border, backgroundColor: theme.card }]}>
-            <Pressable
+            <SpringPressable
               onPress={() => selectThread(null)}
+              scaleTo={0.9}
               accessibilityRole="button"
               accessibilityLabel={pick('Kembali ke daftar pesan', 'Back to messages list')}
-              style={({ pressed }) => [styles.back, { backgroundColor: theme.muted, opacity: pressed ? 0.75 : 1 }]}
+              style={[styles.back, { backgroundColor: theme.muted }]}
             >
               <Ionicons name="arrow-back" size={20} color={theme.text} />
-            </Pressable>
+            </SpringPressable>
             <ChatAvatar
               uri={other?.avatar_url}
               label={title}
@@ -711,11 +713,11 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           </View>
           {loadError ? <Text accessibilityRole="alert" style={[styles.empty, { color: theme.urgentInk }]}>{loadError}</Text> : null}
           {messageError ? (
-            <Pressable accessibilityRole="button" onPress={() => void loadMessages(activeThread.id, messageError.before)}>
+            <SpringPressable accessibilityRole="button" scaleTo={0.97} onPress={() => void loadMessages(activeThread.id, messageError.before)}>
               <Text style={[styles.empty, { color: theme.urgentInk }]}>
                 {messageError.text} · {pick('Coba lagi', 'Try again')}
               </Text>
-            </Pressable>
+            </SpringPressable>
           ) : null}
           {typing ? <TypingIndicator /> : null}
 
@@ -746,16 +748,17 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 contentContainerStyle={[styles.messages, styles.messagesInverted]}
                 maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
                 ListFooterComponent={olderBefore ? (
-                  <Pressable
+                  <SpringPressable
                     accessibilityRole="button"
                     disabled={loadingMessages}
+                    scaleTo={0.96}
                     onPress={() => void loadMessages(activeThread.id, olderBefore)}
                     style={{ padding: 14, alignItems: 'center' }}
                   >
                     <Text style={{ color: theme.primary, fontFamily: jakartaFont('semibold') }}>
                       {loadingMessages ? pick('Memuat…', 'Loading…') : pick('Muat pesan sebelumnya', 'Load earlier messages')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 ) : undefined}
                 renderItem={({ item, index }) => {
                   const mine = item.sender_id === userId;
@@ -811,16 +814,17 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                     {pick('Tambah keterangan atau tekan kirim', 'Add a caption or tap send')}
                   </Text>
                 </View>
-                <Pressable
+                <SpringPressable
                   onPress={() => setPendingPhoto(null)}
                   disabled={sending}
+                  scaleTo={0.86}
                   accessibilityRole="button"
                   accessibilityLabel={pick('Batalkan foto', 'Remove photo')}
                   hitSlop={8}
-                  style={({ pressed }) => [styles.photoRemoveBtn, { opacity: pressed ? 0.7 : 1 }]}
+                  style={styles.photoRemoveBtn}
                 >
                   <Ionicons name="close-circle" size={24} color={theme.textSecondary} />
-                </Pressable>
+                </SpringPressable>
               </View>
             </Animated.View>
           ) : null}
@@ -832,35 +836,31 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               style={[styles.attachTray, { backgroundColor: theme.card, borderTopColor: theme.border }]}
             >
               <View style={styles.attachTrayInner}>
-                <Pressable
+                <SpringPressable
                   onPress={() => void handlePickPhoto('library')}
                   disabled={sending}
+                  scaleTo={0.95}
                   accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.attachOption,
-                    { backgroundColor: theme.secondary, opacity: pressed ? 0.8 : 1 },
-                  ]}
+                  style={[styles.attachOption, { backgroundColor: theme.secondary }]}
                 >
                   <Ionicons name="images-outline" size={19} color={theme.primary} />
                   <Text style={[styles.attachOptionText, { color: theme.primary }]}>
                     {pick('Pilih dari Galeri', 'Choose from Gallery')}
                   </Text>
-                </Pressable>
+                </SpringPressable>
                 {Platform.OS !== 'web' ? (
-                  <Pressable
+                  <SpringPressable
                     onPress={() => void handlePickPhoto('camera')}
                     disabled={sending}
+                    scaleTo={0.95}
                     accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.attachOption,
-                      { backgroundColor: theme.freshSoft, opacity: pressed ? 0.8 : 1 },
-                    ]}
+                    style={[styles.attachOption, { backgroundColor: theme.freshSoft }]}
                   >
                     <Ionicons name="camera-outline" size={19} color={theme.freshInk} />
                     <Text style={[styles.attachOptionText, { color: theme.freshInk }]}>
                       {pick('Ambil Foto', 'Take Photo')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 ) : null}
               </View>
             </Animated.View>
@@ -873,7 +873,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               style={[styles.emojiTray, { backgroundColor: theme.card, borderTopColor: theme.border }]}
             >
               {['😊', '😀', '😂', '❤️', '👍', '🙏', '🎉', '🤝', '🍱', '🍞', '🚚', '📍', '✅', '👋', '🥰', '😅'].map(emoji => (
-                <Pressable key={emoji} disabled={sending} accessibilityRole="button" accessibilityLabel={pick(`Tambahkan ${emoji}`, `Insert ${emoji}`)} style={({ pressed }) => [styles.emojiButton, { transform: [{ scale: pressed ? 1.25 : 1 }] }]} onPress={() => {
+                <SpringPressable key={emoji} disabled={sending} scaleTo={1.24} accessibilityRole="button" accessibilityLabel={pick(`Tambahkan ${emoji}`, `Insert ${emoji}`)} style={styles.emojiButton} onPress={() => {
                   const { start, end } = selection;
                   const next = draft.slice(0, start) + emoji + draft.slice(end);
                   if (next.length > 2000) return;
@@ -881,7 +881,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                   const cursor = start + emoji.length;
                   setSelection({ start: cursor, end: cursor });
                   inputRef.current?.focus();
-                }}><Text style={styles.emoji}>{emoji}</Text></Pressable>
+                }}><Text style={styles.emoji}>{emoji}</Text></SpringPressable>
               ))}
             </Animated.View>
           ) : null}
@@ -895,13 +895,13 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               },
             ]}
           >
-            <Pressable
+            <SpringPressable
               accessibilityRole="button"
               accessibilityLabel={pick('Kirim foto', 'Attach photo')}
               accessibilityState={{ expanded: attachOpen, disabled: sending }}
               disabled={sending}
+              scaleTo={0.86}
               onPress={() => {
-                hapticSelection();
                 setEmojiOpen(false);
                 setAttachOpen(open => !open);
               }}
@@ -912,21 +912,21 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 size={23}
                 color={attachOpen || pendingPhoto ? theme.primary : theme.text}
               />
-            </Pressable>
-            <Pressable
+            </SpringPressable>
+            <SpringPressable
               accessibilityRole="button"
               accessibilityLabel={pick('Pilih emoji', 'Choose emoji')}
               accessibilityState={{ expanded: emojiOpen, disabled: sending }}
               disabled={sending}
+              scaleTo={0.86}
               onPress={() => {
-                hapticSelection();
                 setAttachOpen(false);
                 setEmojiOpen(open => !open);
               }}
               style={styles.composerIconBtn}
             >
               <Ionicons name="happy-outline" size={23} color={emojiOpen ? theme.primary : theme.text} />
-            </Pressable>
+            </SpringPressable>
             <TextInput
               ref={inputRef}
               value={draft}
@@ -998,17 +998,12 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           </View>
         </View>
         {loadError ? (
-          <Pressable accessibilityRole="button" onPress={loadThreads}>
+          <SpringPressable accessibilityRole="button" scaleTo={0.97} onPress={loadThreads}>
             <Text style={{ color: theme.urgentInk }}>
               {loadError} · {pick('Coba lagi', 'Try again')}
             </Text>
-          </Pressable>
+          </SpringPressable>
         ) : null}
-        <Text style={[styles.description, { color: theme.textSecondary }]}>
-          {role === 'admin'
-            ? pick('Percakapan bantuan dari provider dan mitra.', 'Support conversations from providers and partners.')
-            : pick('Percakapan privat dengan mitra donasi dan Admin.', 'Private conversations with donation partners and Admin.')}
-        </Text>
 
         {/* Native-smooth Pull-to-Reveal Search Bar */}
         {searchVisible ? (
@@ -1042,25 +1037,27 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 style={[styles.searchInput, { color: theme.text }]}
               />
               {searchQuery.length > 0 ? (
-                <Pressable
+                <SpringPressable
                   onPress={() => setSearchQuery('')}
+                  scaleTo={0.84}
                   accessibilityRole="button"
                   accessibilityLabel={pick('Hapus pencarian', 'Clear search')}
                   hitSlop={8}
                 >
                   <Ionicons name="close-circle" size={18} color={theme.textSecondary} />
-                </Pressable>
+                </SpringPressable>
               ) : null}
             </View>
-            <Pressable
+            <SpringPressable
               onPress={closeSearch}
+              scaleTo={0.92}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.cancelSearchBtn, { opacity: pressed ? 0.65 : 1 }]}
+              style={styles.cancelSearchBtn}
             >
               <Text style={[styles.cancelSearchText, { color: theme.primary }]}>
                 {pick('Batal', 'Cancel')}
               </Text>
-            </Pressable>
+            </SpringPressable>
           </View>
         ) : null}
       </View>
@@ -1151,15 +1148,16 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                         )}
                 </Text>
                 {searchQuery.trim() ? (
-                  <Pressable
+                  <SpringPressable
                     onPress={() => setSearchQuery('')}
+                    scaleTo={0.94}
                     accessibilityRole="button"
                     style={[styles.resetSearchBtn, { backgroundColor: theme.secondary }]}
                   >
                     <Text style={[styles.resetSearchText, { color: theme.primary }]}>
                       {pick('Tampilkan semua', 'Show all')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 ) : null}
               </View>
             </Card>
@@ -1764,7 +1762,7 @@ const MessageBubble = memo(function MessageBubble({
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
-  header: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12, gap: 6 },
+  header: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 12, gap: 5 },
   headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerIconBtn: {
@@ -1775,8 +1773,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { fontFamily: jakartaFont('extrabold'), fontSize: 28, lineHeight: 36, letterSpacing: -0.9 },
-  description: { fontFamily, fontSize: 15, lineHeight: 22 },
+  title: { fontFamily: jakartaFont('extrabold'), fontSize: 27, lineHeight: 33, letterSpacing: -0.8 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
   searchBox: {
     flex: 1,

@@ -2,11 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { SearchField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
@@ -101,17 +102,17 @@ function DonationsList({ status }: { status?: string }) {
           const selected = statusFilter === item;
           const dotColor = item === 'all' ? undefined : theme[STATUS_TONE[item].dot];
           return (
-            <Pressable
+            <SpringPressable
               key={item}
               onPress={() => { setStatusFilter(item); setPage(1); }}
+              scaleTo={0.94}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              style={({ pressed }) => [
+              style={[
                 styles.statusTab,
                 {
                   backgroundColor: selected ? theme.primary : theme.card,
                   borderColor: selected ? theme.primary : theme.border,
-                  opacity: pressed ? 0.82 : 1,
                 },
               ]}
             >
@@ -131,7 +132,7 @@ function DonationsList({ status }: { status?: string }) {
               >
                 {item === 'all' ? pick('Semua', 'All') : statusLabel(item, lang)}
               </Text>
-            </Pressable>
+            </SpringPressable>
           );
         })}
       </ScrollView>
@@ -195,13 +196,14 @@ function DonationsList({ status }: { status?: string }) {
             <Card key={row.id} style={styles.card}>
               <View style={styles.cardTop}>
                 {row.image_url ? (
-                  <Pressable
+                  <SpringPressable
+                    scaleTo={0.985}
                     accessibilityRole="link"
                     accessibilityLabel={pick(`Buka foto ${row.food_name}`, `Open photo of ${row.food_name}`)}
                     onPress={() => Linking.openURL(row.image_url!)}
                   >
                     <Image source={row.image_url} cachePolicy="memory-disk" contentFit="cover" style={styles.thumb} />
-                  </Pressable>
+                  </SpringPressable>
                 ) : (
                   <View style={[styles.thumbPlaceholder, { backgroundColor: theme.secondary }]}>
                     <Ionicons name="restaurant-outline" size={24} color={theme.primary} />
@@ -247,15 +249,15 @@ function DonationsList({ status }: { status?: string }) {
                   </Text>
                 </View>
                 {row.image_url ? (
-                  <Pressable
+                  <SpringPressable
+                    scaleTo={0.94}
                     accessibilityRole="link"
                     onPress={() => Linking.openURL(row.image_url!)}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
                   >
                     <Text style={[styles.photoLink, { color: theme.primary }]}>
                       {pick('Lihat foto', 'View photo')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 ) : null}
               </View>
             </Card>

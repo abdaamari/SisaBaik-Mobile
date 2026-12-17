@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
-  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -20,6 +19,7 @@ import { PhotoLightbox } from '@/components/photo-lightbox';
 import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useNow } from '@/hooks/use-now';
@@ -223,8 +223,9 @@ export default function PartnerDonationDetail() {
       {/* Hero Media */}
       <View style={[styles.mediaCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {donation.image_url ? (
-          <Pressable
+          <SpringPressable
             onPress={() => setPhotoOpen(true)}
+            scaleTo={0.985}
             accessibilityRole="button"
             accessibilityLabel={pick(`Perbesar foto ${donation.food_name}`, `Expand photo of ${donation.food_name}`)}
           >
@@ -239,7 +240,7 @@ export default function PartnerDonationDetail() {
               <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
               <Text style={styles.expandHintText}>{pick('Perbesar', 'Expand')}</Text>
             </View>
-          </Pressable>
+          </SpringPressable>
         ) : (
           <View style={[styles.photoPlaceholder, { backgroundColor: theme.secondary }]}>
             <Ionicons name="restaurant-outline" size={42} color={theme.primary} />
@@ -296,23 +297,23 @@ export default function PartnerDonationDetail() {
         {hasLocation ? (
           <>
             <PickupMap latitude={donation.latitude!} longitude={donation.longitude!} title={donation.food_name} />
-            <Pressable
+            <SpringPressable
               onPress={() =>
                 Linking.openURL(
                   `https://www.google.com/maps/dir/?api=1&destination=${donation.latitude},${donation.longitude}`
                 )
               }
               accessibilityRole="button"
-              style={({ pressed }) => [
+              style={[
                 styles.outlineAction,
-                { borderColor: theme.border, backgroundColor: theme.muted, opacity: pressed ? 0.8 : 1 },
+                { borderColor: theme.border, backgroundColor: theme.muted },
               ]}
             >
               <Ionicons name="navigate-outline" size={17} color={theme.primary} />
               <Text style={[styles.outlineActionText, { color: theme.primary }]}>
                 {pick('Buka petunjuk arah', 'Open directions')}
               </Text>
-            </Pressable>
+            </SpringPressable>
           </>
         ) : (
           <Text style={[styles.body, { color: theme.textSecondary }]}>
@@ -375,8 +376,10 @@ export default function PartnerDonationDetail() {
 
       {/* Actions */}
       <View style={styles.actionsGroup}>
-        <Pressable
+        <SpringPressable
           disabled={busy || !claimable}
+          scaleTo={0.96}
+          haptic="impact"
           onPress={() =>
             Alert.alert(
               pick('Klaim donasi ini?', 'Claim this donation?'),
@@ -388,11 +391,11 @@ export default function PartnerDonationDetail() {
             )
           }
           accessibilityRole="button"
-          style={({ pressed }) => [
+          style={[
             styles.primaryAction,
             {
               backgroundColor: claimable ? theme.primary : theme.muted,
-              opacity: busy ? 0.6 : pressed && claimable ? 0.85 : 1,
+              opacity: busy ? 0.6 : 1,
             },
           ]}
         >
@@ -415,19 +418,19 @@ export default function PartnerDonationDetail() {
               </Text>
             </>
           )}
-        </Pressable>
+        </SpringPressable>
 
         {!['cancelled', 'delivered'].includes(donation.status) ? (
-          <Pressable
+          <SpringPressable
             onPress={openChat}
             disabled={busy || !profile?.is_verified}
             accessibilityRole="button"
-            style={({ pressed }) => [
+            style={[
               styles.outlineAction,
               {
                 borderColor: theme.border,
                 backgroundColor: theme.card,
-                opacity: busy || !profile?.is_verified ? 0.5 : pressed ? 0.8 : 1,
+                opacity: busy || !profile?.is_verified ? 0.5 : 1,
               },
             ]}
           >
@@ -435,7 +438,7 @@ export default function PartnerDonationDetail() {
             <Text style={[styles.outlineActionText, { color: theme.primary }]}>
               {pick('Hubungi penyedia', 'Contact provider')}
             </Text>
-          </Pressable>
+          </SpringPressable>
         ) : null}
 
         {!canClaimDonation(donation.status, donation.expiry_time, true, now) ? (

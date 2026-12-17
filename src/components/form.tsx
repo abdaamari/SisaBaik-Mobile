@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { SpringPressable } from './spring-pressable';
 
 export function TextField({ label, ...props }: { label: string } & Omit<TextInputProps, 'style'>) {
   const theme = useTheme();
@@ -29,16 +29,26 @@ export function TextField({ label, ...props }: { label: string } & Omit<TextInpu
           style={[styles.input, props.multiline && styles.multiline, { color: theme.text }]}
         />
         {search && props.value ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Hapus pencarian"
-            onPress={() => props.onChangeText?.('')} style={styles.eye}>
+          <SpringPressable
+            accessibilityRole="button"
+            accessibilityLabel="Hapus pencarian"
+            scaleTo={0.86}
+            onPress={() => props.onChangeText?.('')}
+            style={styles.eye}
+          >
             <Ionicons name="close-circle" size={20} color={theme.textSecondary} />
-          </Pressable>
+          </SpringPressable>
         ) : null}
         {props.secureTextEntry ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-            onPress={() => setShowPassword(!showPassword)} style={styles.eye}>
+          <SpringPressable
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+            scaleTo={0.86}
+            onPress={() => setShowPassword(!showPassword)}
+            style={styles.eye}
+          >
             <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color={theme.textSecondary} />
-          </Pressable>
+          </SpringPressable>
         ) : null}
       </View>
     </View>
@@ -79,23 +89,23 @@ export function Chip({
   const theme = useTheme();
 
   return (
-    <Pressable
+    <SpringPressable
       onPress={onPress}
+      scaleTo={0.94}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={({ pressed }) => [
+      style={[
         styles.chip,
         {
           backgroundColor: selected ? theme.primary : theme.card,
           borderColor: selected ? theme.primary : theme.border,
-          opacity: pressed ? 0.8 : 1,
         },
       ]}
     >
       <Text style={[styles.chipLabel, { color: selected ? theme.primaryForeground : theme.text }]}>
         {label}
       </Text>
-    </Pressable>
+    </SpringPressable>
   );
 }
 
@@ -114,35 +124,32 @@ export function PrimaryButton({
 }) {
   const theme = useTheme();
   const outline = variant === 'outline';
-  const scale = useSharedValue(1);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  const isDisabled = disabled || loading;
 
   return (
-    <Animated.View style={motion}>
-      <Pressable
-        onPress={onPress}
-        onPressIn={() => scale.set(withTiming(0.98, { duration: 80 }))}
-        onPressOut={() => scale.set(withTiming(1, { duration: 150 }))}
-        disabled={disabled || loading}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: disabled || loading }}
-        style={({ pressed }) => [
-          styles.button,
-          outline
-            ? { backgroundColor: theme.card, borderWidth: 1, borderColor: theme.input }
-            : { backgroundColor: theme.primary },
-          { opacity: disabled || loading ? 0.5 : pressed ? 0.85 : 1 },
-        ]}
-      >
-        {loading ? (
-          <ActivityIndicator color={outline ? theme.text : theme.primaryForeground} />
-        ) : (
-          <Text style={[styles.buttonLabel, { color: outline ? theme.primary : theme.primaryForeground }]}>
-            {label}
-          </Text>
-        )}
-      </Pressable>
-    </Animated.View>
+    <SpringPressable
+      onPress={onPress}
+      disabled={isDisabled}
+      scaleTo={0.97}
+      haptic="impact"
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled }}
+      style={[
+        styles.button,
+        outline
+          ? { backgroundColor: theme.card, borderWidth: 1, borderColor: theme.input }
+          : { backgroundColor: theme.primary },
+        { opacity: isDisabled ? 0.5 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={outline ? theme.text : theme.primaryForeground} />
+      ) : (
+        <Text style={[styles.buttonLabel, { color: outline ? theme.primary : theme.primaryForeground }]}>
+          {label}
+        </Text>
+      )}
+    </SpringPressable>
   );
 }
 

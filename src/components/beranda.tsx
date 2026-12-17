@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useReducedMotion } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Path } from 'react-native-svg';
@@ -9,6 +9,7 @@ import Svg, { Path } from 'react-native-svg';
 import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useNow } from '@/hooks/use-now';
+import { SpringPressable } from './spring-pressable';
 
 const examples = [
   { name: 'Nasi goreng sayur', from: 'Resto Sari Rasa', amount: '40 porsi', image: require('../../assets/images/nasi.jpg'), minutes: 348 },
@@ -99,18 +100,20 @@ export function DonationGallery({ width }: { width: number }) {
           {[-1, 1].map(direction => {
             const disabled = direction < 0 ? index === 0 : index >= last;
             return (
-              <Pressable
+              <SpringPressable
                 key={direction}
                 accessibilityRole="button"
                 accessibilityLabel={direction < 0 ? 'Donasi sebelumnya' : 'Donasi berikutnya'}
                 disabled={disabled}
+                scaleTo={0.9}
                 onPress={() => gallery.current?.scrollTo({ x: (Math.min(index, last) + direction) * step, animated: !reducedMotion })}
-                style={({ pressed, hovered }) => [
-                  styles.arrow, { borderColor: disabled ? theme.border : theme.primary, backgroundColor: pressed || hovered ? theme.secondary : theme.card },
+                style={[
+                  styles.arrow,
+                  { borderColor: disabled ? theme.border : theme.primary, backgroundColor: theme.card, opacity: disabled ? 0.5 : 1 },
                 ]}
               >
                 <Ionicons name={direction < 0 ? 'arrow-back' : 'arrow-forward'} size={21} color={disabled ? theme.textSecondary : theme.primary} />
-              </Pressable>
+              </SpringPressable>
             );
           })}
         </View>
@@ -151,17 +154,19 @@ export function DonationGallery({ width }: { width: number }) {
                     <Ionicons name="restaurant-outline" size={17} color={theme.primary} />
                     <Text style={[styles.bold, { color: theme.text }]}>{item.amount}</Text>
                   </View>
-                  <Pressable
+                  <SpringPressable
                     accessibilityRole="button"
                     accessibilityLabel={`${done ? 'Diklaim' : closed ? 'Ditutup' : 'Simulasikan klaim'} ${item.name}`}
                     disabled={closed}
+                    scaleTo={0.94}
+                    haptic="impact"
                     onPress={() => setClaimed(current => [...current, item.name])}
-                    style={({ pressed }) => [styles.claim, { backgroundColor: closed ? theme.muted : theme.primary, opacity: pressed ? 0.8 : 1 }]}
+                    style={[styles.claim, { backgroundColor: closed ? theme.muted : theme.primary }]}
                   >
                     <Text style={[styles.bold, { color: closed ? theme.textSecondary : theme.primaryForeground }]}>
                       {done ? 'Diklaim' : closed ? 'Ditutup' : 'Coba klaim'}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 </View>
               </View>
             </View>

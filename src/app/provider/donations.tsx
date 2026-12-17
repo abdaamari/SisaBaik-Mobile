@@ -18,7 +18,6 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -429,18 +428,20 @@ function DonationsList({ status }: { status?: string }) {
       {!showForm && loadError ? (
         <Text accessibilityRole="alert" style={{ color: theme.urgentInk }}>{loadError}</Text>
       ) : null}
-      <Pressable
+      <SpringPressable
         onPress={() => setShowForm((current) => !current)}
+        scaleTo={0.96}
+        haptic={showForm ? 'selection' : 'impact'}
         accessibilityRole="button"
-        style={({ pressed }) =>
+        style={
           showForm
             ? [
                 styles.backToListButton,
-                { borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.8 : 1 },
+                { borderColor: theme.border, backgroundColor: theme.card },
               ]
             : [
                 styles.primaryButton,
-                { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+                { backgroundColor: theme.primary },
               ]
         }
       >
@@ -457,7 +458,7 @@ function DonationsList({ status }: { status?: string }) {
         >
           {showForm ? pick('Kembali ke daftar donasi', 'Back to donations') : pick('Buat donasi', 'Create donation')}
         </Text>
-      </Pressable>
+      </SpringPressable>
 
       {showForm ? (
         <View style={styles.formSections}>
@@ -546,16 +547,17 @@ function DonationsList({ status }: { status?: string }) {
                   />
                 ))}
               </View>
-              <Pressable
+              <SpringPressable
                 accessibilityRole="button"
+                scaleTo={0.94}
                 onPress={() => setCustomExpiry(new Date(Date.now() + expiryHours * 3_600_000))}
-                style={({ pressed }) => [styles.customExpiryBtn, { opacity: pressed ? 0.7 : 1 }]}
+                style={styles.customExpiryBtn}
               >
                 <Ionicons name="calendar-outline" size={16} color={theme.primary} />
                 <Text style={[styles.customExpiryText, { color: theme.primary }]}>
                   {pick('Pilih tanggal dan jam sendiri', 'Pick custom date & time')}
                 </Text>
-              </Pressable>
+              </SpringPressable>
               {customExpiry ? (
                 <ExpiryPicker
                   value={customExpiry}
@@ -571,9 +573,10 @@ function DonationsList({ status }: { status?: string }) {
               {photo ? (
                 <View style={styles.photoPreviewWrap}>
                   <Image source={{ uri: photo.uri }} contentFit="cover" style={styles.photoPreview} />
-                  <Pressable
+                  <SpringPressable
                     accessibilityRole="button"
                     accessibilityLabel={pick('Hapus foto', 'Remove photo')}
+                    scaleTo={0.93}
                     disabled={submitting || pickingPhoto}
                     onPress={() => setPhoto(null)}
                     style={[styles.removePhotoPill, { backgroundColor: theme.urgentSoft }]}
@@ -582,38 +585,40 @@ function DonationsList({ status }: { status?: string }) {
                     <Text style={[styles.removePhotoText, { color: theme.urgentInk }]}>
                       {pick('Hapus foto', 'Remove photo')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 </View>
               ) : null}
               <View style={styles.photoButtonsRow}>
-                <Pressable
+                <SpringPressable
                   onPress={() => choosePhoto('library')}
                   disabled={pickingPhoto || submitting}
+                  scaleTo={0.96}
                   accessibilityRole="button"
-                  style={({ pressed }) => [
+                  style={[
                     styles.photoActionBtn,
-                    { borderColor: theme.border, backgroundColor: theme.muted, opacity: pressed ? 0.8 : 1 },
+                    { borderColor: theme.border, backgroundColor: theme.muted },
                   ]}
                 >
                   <Ionicons name="images-outline" size={18} color={theme.primary} />
                   <Text style={[styles.secondaryLabel, { color: theme.text }]}>
                     {photo ? pick('Ganti foto', 'Change photo') : pick('Galeri', 'Gallery')}
                   </Text>
-                </Pressable>
-                <Pressable
+                </SpringPressable>
+                <SpringPressable
                   accessibilityRole="button"
+                  scaleTo={0.96}
                   disabled={pickingPhoto || submitting}
                   onPress={() => choosePhoto('camera')}
-                  style={({ pressed }) => [
+                  style={[
                     styles.photoActionBtn,
-                    { borderColor: theme.border, backgroundColor: theme.muted, opacity: pressed ? 0.8 : 1 },
+                    { borderColor: theme.border, backgroundColor: theme.muted },
                   ]}
                 >
                   <Ionicons name="camera-outline" size={18} color={theme.primary} />
                   <Text style={[styles.secondaryLabel, { color: theme.text }]}>
                     {pick('Kamera', 'Camera')}
                   </Text>
-                </Pressable>
+                </SpringPressable>
               </View>
               {pickingPhoto ? <ActivityIndicator color={theme.primary} /> : null}
             </Field>
@@ -640,11 +645,12 @@ function DonationsList({ status }: { status?: string }) {
 
             <Field label={pick('Titik peta (opsional)', 'Map pin (optional)')}>
               <View style={styles.locationActions}>
-                <Pressable
+                <SpringPressable
                   onPress={captureLocation}
                   disabled={gettingLocation}
+                  scaleTo={0.96}
                   accessibilityRole="button"
-                  style={({ pressed }) => [styles.secondaryButton, { borderColor: theme.border, backgroundColor: theme.muted, opacity: gettingLocation ? 0.5 : pressed ? 0.8 : 1 }]}
+                  style={[styles.secondaryButton, { borderColor: theme.border, backgroundColor: theme.muted, opacity: gettingLocation ? 0.5 : 1 }]}
                 >
                   {gettingLocation ? <ActivityIndicator color={theme.primary} size="small" /> : (
                     <View style={styles.buttonRow}>
@@ -656,12 +662,13 @@ function DonationsList({ status }: { status?: string }) {
                       </Text>
                     </View>
                   )}
-                </Pressable>
-                <Pressable
+                </SpringPressable>
+                <SpringPressable
                   onPress={geocodeFromAddress}
                   disabled={gettingLocation}
+                  scaleTo={0.96}
                   accessibilityRole="button"
-                  style={({ pressed }) => [styles.secondaryButton, { borderColor: theme.border, backgroundColor: theme.muted, opacity: gettingLocation ? 0.5 : pressed ? 0.8 : 1 }]}
+                  style={[styles.secondaryButton, { borderColor: theme.border, backgroundColor: theme.muted, opacity: gettingLocation ? 0.5 : 1 }]}
                 >
                   <View style={styles.buttonRow}>
                     <Ionicons name="map-outline" size={17} color={theme.primary} />
@@ -669,7 +676,7 @@ function DonationsList({ status }: { status?: string }) {
                       {pick('Cari titik dari alamat', 'Find pin from address')}
                     </Text>
                   </View>
-                </Pressable>
+                </SpringPressable>
               </View>
               {coordinates ? (
                 <View style={styles.coordsPreview}>
@@ -678,24 +685,26 @@ function DonationsList({ status }: { status?: string }) {
                     <Text style={[styles.meta, { color: theme.textSecondary }]}>
                       {coordinates.latitude.toFixed(5)}, {coordinates.longitude.toFixed(5)}
                     </Text>
-                    <Pressable accessibilityRole="button" onPress={() => setCoordinates(null)} style={{ paddingVertical: 6 }}>
+                    <SpringPressable accessibilityRole="button" scaleTo={0.92} onPress={() => setCoordinates(null)} style={{ paddingVertical: 6 }}>
                       <Text style={{ color: theme.urgentInk, fontFamily: jakartaFont('bold'), fontSize: 13 }}>
                         {pick('Hapus lokasi', 'Remove location')}
                       </Text>
-                    </Pressable>
+                    </SpringPressable>
                   </View>
                 </View>
               ) : null}
             </Field>
           </Card>
 
-          <Pressable
+          <SpringPressable
             onPress={handleCreate}
             disabled={submitting || pickingPhoto}
+            scaleTo={0.96}
+            haptic="impact"
             accessibilityRole="button"
-            style={({ pressed }) => [
+            style={[
               styles.primaryButton,
-              { backgroundColor: theme.primary, opacity: submitting ? 0.5 : pressed ? 0.85 : 1 },
+              { backgroundColor: theme.primary, opacity: submitting ? 0.5 : 1 },
             ]}
           >
             {submitting ? (
@@ -708,7 +717,7 @@ function DonationsList({ status }: { status?: string }) {
                 </Text>
               </>
             )}
-          </Pressable>
+          </SpringPressable>
         </View>
       ) : null}
 
@@ -723,20 +732,20 @@ function DonationsList({ status }: { status?: string }) {
                 placeholder={pick('Cari makanan atau alamat...', 'Search food or address...')}
               />
             </View>
-            <Pressable
+            <SpringPressable
               onPress={() => setShowFilters(open => !open)}
+              scaleTo={0.92}
               accessibilityRole="button"
               accessibilityLabel={pick(
                 `Filter kategori dan urutan${activeFilterCount ? `, ${activeFilterCount} aktif` : ''}`,
                 `Category and sort filters${activeFilterCount ? `, ${activeFilterCount} active` : ''}`
               )}
               accessibilityState={{ expanded: showFilters }}
-              style={({ pressed }) => [
+              style={[
                 styles.filterToggle,
                 {
                   backgroundColor: showFilters || activeFilterCount > 0 ? theme.secondary : theme.card,
                   borderColor: showFilters || activeFilterCount > 0 ? theme.primary : theme.input,
-                  opacity: pressed ? 0.8 : 1,
                 },
               ]}
             >
@@ -752,7 +761,7 @@ function DonationsList({ status }: { status?: string }) {
                   </Text>
                 </View>
               ) : null}
-            </Pressable>
+            </SpringPressable>
           </View>
 
           <ScrollView
@@ -764,17 +773,17 @@ function DonationsList({ status }: { status?: string }) {
               const selected = statusFilter === value;
               const dotColor = value === 'all' ? undefined : theme[STATUS_TONE[value].dot];
               return (
-                <Pressable
+                <SpringPressable
                   key={value}
                   onPress={() => { setStatusFilter(value); setPage(1); }}
+                  scaleTo={0.94}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  style={({ pressed }) => [
+                  style={[
                     styles.statusTab,
                     {
                       backgroundColor: selected ? theme.primary : theme.card,
                       borderColor: selected ? theme.primary : theme.border,
-                      opacity: pressed ? 0.82 : 1,
                     },
                   ]}
                 >
@@ -794,7 +803,7 @@ function DonationsList({ status }: { status?: string }) {
                   >
                     {value === 'all' ? pick('Semua', 'All') : statusLabel(value, lang)}
                   </Text>
-                </Pressable>
+                </SpringPressable>
               );
             })}
           </ScrollView>
@@ -806,11 +815,11 @@ function DonationsList({ status }: { status?: string }) {
                   {pick('KATEGORI MAKANAN', 'FOOD CATEGORY')}
                 </Text>
                 {activeFilterCount > 0 ? (
-                  <Pressable onPress={resetExtraFilters} accessibilityRole="button">
+                  <SpringPressable onPress={resetExtraFilters} scaleTo={0.92} accessibilityRole="button">
                     <Text style={[styles.resetText, { color: theme.primary }]}>
                       {pick('Reset', 'Reset')}
                     </Text>
-                  </Pressable>
+                  </SpringPressable>
                 ) : null}
               </View>
               <View style={styles.chips}>
@@ -838,9 +847,10 @@ function DonationsList({ status }: { status?: string }) {
                 ).map(item => {
                   const active = sort === item.value;
                   return (
-                    <Pressable
+                    <SpringPressable
                       key={item.value}
                       onPress={() => { setSort(item.value); setPage(1); }}
+                      scaleTo={0.94}
                       accessibilityRole="button"
                       accessibilityState={{ selected: active }}
                       style={[
@@ -861,7 +871,7 @@ function DonationsList({ status }: { status?: string }) {
                       >
                         {item.label}
                       </Text>
-                    </Pressable>
+                    </SpringPressable>
                   );
                 })}
               </View>
@@ -871,8 +881,9 @@ function DonationsList({ status }: { status?: string }) {
           {!showFilters && activeFilterCount > 0 ? (
             <View style={styles.activeFiltersBar}>
               {categoryFilter !== 'Semua' ? (
-                <Pressable
+                <SpringPressable
                   onPress={() => { setCategoryFilter('Semua'); setPage(1); }}
+                  scaleTo={0.93}
                   accessibilityRole="button"
                   style={[styles.activeTag, { backgroundColor: theme.secondary }]}
                 >
@@ -883,11 +894,12 @@ function DonationsList({ status }: { status?: string }) {
                     )}
                   </Text>
                   <Ionicons name="close" size={14} color={theme.secondaryForeground} />
-                </Pressable>
+                </SpringPressable>
               ) : null}
               {sort !== 'newest' ? (
-                <Pressable
+                <SpringPressable
                   onPress={() => { setSort('newest'); setPage(1); }}
+                  scaleTo={0.93}
                   accessibilityRole="button"
                   style={[styles.activeTag, { backgroundColor: theme.soonSoft }]}
                 >
@@ -895,7 +907,7 @@ function DonationsList({ status }: { status?: string }) {
                     {pick('Urutkan: Paling mendesak', 'Sort: Most urgent')}
                   </Text>
                   <Ionicons name="close" size={14} color={theme.soonInk} />
-                </Pressable>
+                </SpringPressable>
               ) : null}
             </View>
           ) : null}
@@ -1036,16 +1048,17 @@ function DonationsList({ status }: { status?: string }) {
                     {donation.status === 'available' ? (
                       <View style={[styles.cardFooter, { borderTopColor: theme.border }]}>
                         <Freshness expiry={donation.expiry_time} />
-                        <Pressable
+                        <SpringPressable
                           onPress={() => setCancelTarget(donation)}
                           disabled={cancellingId === donation.id}
+                          scaleTo={0.96}
                           accessibilityRole="button"
-                          style={({ pressed }) => [
+                          style={[
                             styles.cancelButton,
                             {
                               borderColor: theme.urgentSoft,
                               backgroundColor: theme.urgentSoft,
-                              opacity: cancellingId === donation.id ? 0.5 : pressed ? 0.8 : 1,
+                              opacity: cancellingId === donation.id ? 0.5 : 1,
                             },
                           ]}
                         >
@@ -1059,7 +1072,7 @@ function DonationsList({ status }: { status?: string }) {
                               </Text>
                             </>
                           )}
-                        </Pressable>
+                        </SpringPressable>
                       </View>
                     ) : null}
                   </Card>

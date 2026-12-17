@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '@/lib/i18n';
 import { Brand } from './brand';
+import { SpringPressable } from './spring-pressable';
 
 export function AccountHeader({ fallback = '/landing' }: { fallback?: '/login' | '/landing' }) {
   const theme = useTheme();
@@ -16,14 +17,15 @@ export function AccountHeader({ fallback = '/landing' }: { fallback?: '/login' |
   return (
     <View style={styles.header}>
       {!hideBack && (
-        <Pressable
+        <SpringPressable
           accessibilityRole="button"
           accessibilityLabel={pick('Kembali', 'Back')}
+          scaleTo={0.9}
           onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback))}
-          style={({ pressed }) => [styles.back, { borderColor: theme.border, backgroundColor: pressed ? theme.secondary : theme.card }]}
+          style={[styles.back, { borderColor: theme.border, backgroundColor: theme.card }]}
         >
           <Ionicons name="arrow-back" size={22} color={theme.primary} />
-        </Pressable>
+        </SpringPressable>
       )}
       <Brand />
     </View>
