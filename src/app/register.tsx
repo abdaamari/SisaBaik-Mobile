@@ -15,6 +15,8 @@ import { AccountHeader, accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { Chip, PrimaryButton, TextField } from '@/components/form';
 import { GoogleSignIn } from '@/components/google-sign-in';
+import { HeroCard } from '@/components/hero-card';
+import { JellySticker } from '@/components/jelly-sticker';
 import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -218,17 +220,20 @@ export default function Register() {
         <ScrollView contentContainerStyle={accountStyles.content} keyboardShouldPersistTaps="handled">
           <AccountHeader />
 
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={[accountStyles.title, { color: theme.text }]}>
-              {pick('Buat akun SisaBaik', 'Create a SisaBaik account')}
-            </Text>
-            <Text style={[styles.description, { color: theme.textSecondary }]}>
-              {pick(
-                'Gratis. Pilih peran, lengkapi data organisasi, lalu verifikasi email Anda.',
-                'Free. Choose your role, enter organization details, then verify your email.'
-              )}
-            </Text>
-          </View>
+          <HeroCard contentStyle={styles.heroBannerContent}>
+            <View style={styles.heroCopy}>
+              <Text accessibilityRole="header" style={styles.heroTitle}>
+                {pick('Buat akun SisaBaik', 'Create a SisaBaik account')}
+              </Text>
+              <Text style={styles.heroSub}>
+                {pick('Gratis · Pilih peran & mulai berbagi.', 'Free · Pick your role & start sharing.')}
+              </Text>
+            </View>
+            <JellySticker
+              style={styles.heroSticker}
+              accessibilityLabel={pick('Stiker Selamatkan Makanan', 'Save Food sticker')}
+            />
+          </HeroCard>
 
           <GoogleSignIn onSuccess={(nextRole) => router.replace(nextRole ? ROLE_HOME[nextRole] : '/complete-profile')} />
 
@@ -414,8 +419,29 @@ export default function Register() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   centered: { flexGrow: 1, justifyContent: 'center' },
-  header: { gap: Spacing.two },
-  description: { fontFamily, fontSize: 15, lineHeight: 22 },
+  heroBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  heroCopy: { flex: 1, minWidth: 0, gap: 3 },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.5,
+  },
+  heroSub: {
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontFamily,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  heroSticker: { width: 46, height: 46 },
 
   sectionCard: {
     borderRadius: Theme.radiusXL,

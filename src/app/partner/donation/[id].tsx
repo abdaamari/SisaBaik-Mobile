@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ConfirmSheet } from '@/components/confirm-sheet';
 import { PrimaryButton as Button } from '@/components/form';
 import { Freshness } from '@/components/freshness';
 import { PhotoLightbox } from '@/components/photo-lightbox';
@@ -20,6 +21,7 @@ import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
+import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useNow } from '@/hooks/use-now';
@@ -28,6 +30,7 @@ import { useAuth } from '@/lib/auth';
 import { type DonationStatus } from '@/lib/donations';
 import { canClaimDonation } from '@/lib/feature-rules';
 import { categoryLabel, statusLabel, unitLabel, useLanguage } from '@/lib/i18n';
+import { schedulePickupReminder } from '@/lib/pickup-reminders';
 import { supabase } from '@/lib/supabase';
 
 type Donation = {
@@ -60,9 +63,11 @@ export default function PartnerDonationDetail() {
   const theme = useTheme();
   const { lang, locale, pick } = useLanguage();
   const router = useRouter();
+  const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [confirmingClaim, setConfirmingClaim] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const refreshReviews = useRef<() => Promise<void>>(null);
   const now = useNow();
@@ -114,15 +119,29 @@ export default function PartnerDonationDetail() {
     setBusy(true);
     try {
       const { data, error } = await supabase.rpc('claim_donation', { p_donation_id: donation.id });
-      const result = data as { success: boolean; error?: string } | null;
+      const result = data as { success: boolean; order_id?: string; error?: string } | null;
       if (error) throw error;
       if (!result?.success) {
         throw new Error(result?.error ?? pick('Gagal mengklaim donasi', 'Failed to claim donation'));
       }
-      Alert.alert(
-        pick('Donasi diklaim', 'Donation claimed'),
-        pick('Cek menu Pesanan saya untuk melihat statusnya.', 'Check My orders to view its status.')
-      );
+      const reminder = result.order_id
+        ? await schedulePickupReminder({
+            orderId: result.order_id,
+            foodName: donation.food_name,
+            expiryTime: donation.expiry_time,
+            lang,
+          })
+        : { scheduled: false };
+      setConfirmingClaim(false);
+      toast.show({
+        title: pick('Donasi diklaim', 'Donation claimed'),
+        message: reminder.scheduled
+          ? pick(
+              `Pengingat dipasang ${reminder.leadMinutes} menit sebelum kedaluwarsa.`,
+              `Reminder set for ${reminder.leadMinutes} minutes before expiry.`
+            )
+          : pick('Pantau penjemputannya di menu Pesanan saya.', 'Track your pickup in My orders.'),
+      });
       router.replace('/partner/orders');
     } catch (error) {
       Alert.alert(
@@ -192,12 +211,6 @@ export default function PartnerDonationDetail() {
 
   const infoItems: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }[] = [
     { icon: 'storefront-outline', label: pick('Penyedia', 'Provider'), value: providerName },
-    {
-      icon: 'cube-outline',
-      label: pick('Jumlah', 'Quantity'),
-      value: `${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`,
-    },
-    { icon: 'time-outline', label: pick('Batas layak konsumsi', 'Best before'), value: formatDateTime(donation.expiry_time) },
     { icon: 'location-outline', label: pick('Alamat pengambilan', 'Pickup address'), value: donation.pickup_address },
     ...(donation.description
       ? [{ icon: 'document-text-outline' as const, label: pick('Catatan penyedia', 'Provider notes'), value: donation.description }]
@@ -252,6 +265,11 @@ export default function PartnerDonationDetail() {
             {statusLabel(donation.status, lang)}
           </Text>
         </View>
+        <View style={styles.floatingMetaPill}>
+          <Text style={styles.floatingMetaText}>
+            {categoryLabel(donation.category, lang)} · {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
+          </Text>
+        </View>
       </View>
 
       <PhotoLightbox
@@ -260,6 +278,36 @@ export default function PartnerDonationDetail() {
         visible={photoOpen}
         onClose={() => setPhotoOpen(false)}
       />
+
+      {/* Quick Meta Strip */}
+      <View style={styles.quickMetaRow}>
+        <View style={[styles.quickMetaBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={[styles.quickMetaIcon, { backgroundColor: theme.secondary }]}>
+            <Ionicons name="cube-outline" size={16} color={theme.primary} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.infoLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+              {pick('Jumlah', 'Quantity')}
+            </Text>
+            <Text style={[styles.quickMetaValue, { color: theme.text }]} numberOfLines={1}>
+              {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
+            </Text>
+          </View>
+        </View>
+        <View style={[styles.quickMetaBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={[styles.quickMetaIcon, { backgroundColor: theme.soonSoft }]}>
+            <Ionicons name="time-outline" size={16} color={theme.soonInk} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.infoLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+              {pick('Layak sampai', 'Best before')}
+            </Text>
+            <Text style={[styles.quickMetaValue, { color: theme.text }]} numberOfLines={1}>
+              {formatDateTime(donation.expiry_time)}
+            </Text>
+          </View>
+        </View>
+      </View>
 
       {/* Details Card */}
       <Card style={styles.detailCard}>
@@ -341,25 +389,49 @@ export default function PartnerDonationDetail() {
             </Text>
           </View>
         ) : (
-          <View style={styles.horizontalSteps}>
+          <View style={[styles.stepperBox, { backgroundColor: theme.muted }]}>
             {STATUS_STEP_KEYS.map((stepStatus, i) => {
               const reached = i <= currentStep;
+              const lineDone = i < currentStep;
               return (
                 <View key={stepStatus} style={styles.hStepItem}>
-                  <View
-                    style={[
-                      styles.hStepDot,
-                      {
-                        backgroundColor: reached ? theme.primary : theme.muted,
-                        borderColor: reached ? theme.primary : theme.border,
-                      },
-                    ]}
-                  >
-                    {reached ? (
-                      <Ionicons name="checkmark" size={12} color={theme.primaryForeground} />
-                    ) : null}
+                  <View style={styles.hStepTrackRow}>
+                    {i > 0 ? (
+                      <View
+                        style={[
+                          styles.hStepLine,
+                          { backgroundColor: reached ? theme.primary : theme.border },
+                        ]}
+                      />
+                    ) : (
+                      <View style={styles.hStepSpacer} />
+                    )}
+                    <View
+                      style={[
+                        styles.hStepDot,
+                        {
+                          backgroundColor: reached ? theme.primary : theme.card,
+                          borderColor: reached ? theme.primary : theme.border,
+                        },
+                      ]}
+                    >
+                      {reached ? (
+                        <Ionicons name="checkmark" size={12} color={theme.primaryForeground} />
+                      ) : null}
+                    </View>
+                    {i < STATUS_STEP_KEYS.length - 1 ? (
+                      <View
+                        style={[
+                          styles.hStepLine,
+                          { backgroundColor: lineDone ? theme.primary : theme.border },
+                        ]}
+                      />
+                    ) : (
+                      <View style={styles.hStepSpacer} />
+                    )}
                   </View>
                   <Text
+                    numberOfLines={1}
                     style={[
                       styles.hStepLabel,
                       { color: reached ? theme.text : theme.textSecondary },
@@ -380,16 +452,7 @@ export default function PartnerDonationDetail() {
           disabled={busy || !claimable}
           scaleTo={0.96}
           haptic="impact"
-          onPress={() =>
-            Alert.alert(
-              pick('Klaim donasi ini?', 'Claim this donation?'),
-              `${donation.food_name} · ${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`,
-              [
-                { text: pick('Batal', 'Cancel'), style: 'cancel' },
-                { text: pick('Klaim', 'Claim'), onPress: claim },
-              ]
-            )
-          }
+          onPress={() => setConfirmingClaim(true)}
           accessibilityRole="button"
           style={[
             styles.primaryAction,
@@ -466,6 +529,31 @@ export default function PartnerDonationDetail() {
       {donation.status !== 'available' ? (
         <Reviews key={donation.id} ref={refreshReviews} donationId={donation.id} providerId={donation.provider_id} />
       ) : null}
+
+      <ConfirmSheet
+        visible={confirmingClaim}
+        tone="primary"
+        icon="bag-check-outline"
+        title={pick('Klaim donasi ini?', 'Claim this donation?')}
+        subtitle={`${donation.food_name} · ${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`}
+        bullets={[
+          {
+            icon: 'location-outline',
+            text: pick(`Lokasi jemput: ${donation.pickup_address}`, `Pickup location: ${donation.pickup_address}`),
+          },
+          {
+            icon: 'alarm-outline',
+            text: pick(
+              'Pengingat otomatis dipasang sebelum makanan kedaluwarsa.',
+              'An automatic reminder will be set before expiry.'
+            ),
+          },
+        ]}
+        confirmLabel={pick('Ya, klaim sekarang', 'Yes, claim now')}
+        loading={busy}
+        onConfirm={claim}
+        onClose={() => setConfirmingClaim(false)}
+      />
     </Screen>
   );
 }
@@ -507,6 +595,29 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   expandHintText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  floatingMetaPill: {
+    position: 'absolute',
+    left: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(14, 36, 71, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  floatingMetaText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+
+  quickMetaRow: { flexDirection: 'row', gap: 10 },
+  quickMetaBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  quickMetaIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  quickMetaValue: { fontFamily: jakartaFont('extrabold'), fontSize: 13.5, marginTop: 1 },
 
   detailCard: { paddingVertical: 8, gap: 0 },
   freshnessBox: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
@@ -520,17 +631,20 @@ const styles = StyleSheet.create({
   section: { fontFamily: jakartaFont('extrabold'), fontSize: 17, letterSpacing: -0.3 },
   body: { fontFamily, fontSize: 14, lineHeight: 21 },
 
-  horizontalSteps: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  hStepItem: { flex: 1, alignItems: 'center', gap: 6 },
+  stepperBox: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 8, paddingVertical: 11, borderRadius: 14 },
+  hStepItem: { flex: 1, alignItems: 'center', gap: 5 },
+  hStepTrackRow: { width: '100%', flexDirection: 'row', alignItems: 'center' },
+  hStepLine: { flex: 1, height: 2, borderRadius: 1 },
+  hStepSpacer: { flex: 1 },
   hStepDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hStepLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5, textAlign: 'center' },
+  hStepLabel: { fontFamily: jakartaFont('bold'), fontSize: 11.5, textAlign: 'center' },
 
   cancelledBox: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 14 },
   cancelledText: { fontFamily: jakartaFont('bold'), fontSize: 13.5, lineHeight: 19 },

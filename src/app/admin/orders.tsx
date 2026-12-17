@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { SearchField } from '@/components/form';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -85,6 +86,11 @@ function OrdersList({ status }: { status?: string }) {
   const pending = loading && !refreshing;
   const getStatusLabel = (value: Row['status']) =>
     value === 'pending' ? pick('Menunggu', 'Pending') : orderStatusLabel(value, lang);
+  const orderSteps: { status: Row['status']; label: string }[] = [
+    { status: 'pending', label: orderStatusLabel('claimed', lang) },
+    { status: 'in_transit', label: pick('Dijemput', 'Picked up') },
+    { status: 'completed', label: orderStatusLabel('completed', lang) },
+  ];
 
   const header = (
     <>
@@ -95,7 +101,7 @@ function OrdersList({ status }: { status?: string }) {
         placeholder={pick('Cari makanan, penyedia, atau mitra...', 'Search food, provider, or partner...')}
       />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+      <HorizontalScrollRow style={styles.statusBleed} contentContainerStyle={styles.statusRow}>
         {(['all', 'pending', 'in_transit', 'completed', 'cancelled'] as const).map((item) => {
           const selected = statusFilter === item;
           const dotColor = item === 'all' ? undefined : theme[STATUS[item].dot];
@@ -133,16 +139,7 @@ function OrdersList({ status }: { status?: string }) {
             </SpringPressable>
           );
         })}
-      </ScrollView>
-
-      {!pending && !loadError && data.total > 0 ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} pesanan`,
-            `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} orders`
-          )}
-        </Text>
-      ) : null}
+      </HorizontalScrollRow>
 
       {pending ? (
         <ListSkeleton />
@@ -190,45 +187,109 @@ function OrdersList({ status }: { status?: string }) {
         ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,
         renderItem: ({ item: row }) => {
           const status = STATUS[row.status];
+          const currentStep = orderSteps.findIndex((s) => s.status === row.status);
           return (
             <Card key={row.id} style={styles.card}>
               <View style={styles.cardTop}>
                 <View style={[styles.iconBox, { backgroundColor: theme[status.bg] }]}>
-                  <Ionicons name="bag-handle-outline" size={21} color={theme[status.ink]} />
+                  <Ionicons name="bag-handle-outline" size={20} color={theme[status.ink]} />
                 </View>
                 <View style={styles.titleCopy}>
-                  <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
-                    {row.donations?.food_name ?? pick('Donasi', 'Donation')}
-                  </Text>
-                  <View style={[styles.statusPill, { backgroundColor: theme[status.bg] }]}>
-                    <View style={[styles.statusDot, { backgroundColor: theme[status.dot] }]} />
-                    <Text style={[styles.statusText, { color: theme[status.ink] }]}>
-                      {getStatusLabel(row.status)}
+                  <View style={styles.titleLine}>
+                    <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+                      {row.donations?.food_name ?? pick('Donasi', 'Donation')}
                     </Text>
+                    <View style={[styles.statusPill, { backgroundColor: theme[status.bg] }]}>
+                      <View style={[styles.statusDot, { backgroundColor: theme[status.dot] }]} />
+                      <Text style={[styles.statusText, { color: theme[status.ink] }]}>
+                        {getStatusLabel(row.status)}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              </View>
-
-              <View style={[styles.metaBox, { borderTopColor: theme.border }]}>
-                <View style={styles.metaRow}>
-                  <Ionicons name="storefront-outline" size={14} color={theme.textSecondary} />
-                  <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {pick('Penyedia', 'Provider')}: {row.donations?.profiles?.organization_name ?? '-'}
-                  </Text>
-                </View>
-                <View style={styles.metaRow}>
-                  <Ionicons name="people-outline" size={14} color={theme.textSecondary} />
-                  <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {pick('Mitra', 'Partner')}: {row.profiles?.organization_name ?? '-'}
-                  </Text>
-                </View>
-                <View style={styles.metaRow}>
-                  <Ionicons name="time-outline" size={14} color={theme.textSecondary} />
-                  <Text style={[styles.meta, { color: theme.textSecondary }]}>
+                  <Text style={[styles.metaCompact, { color: theme.textSecondary }]} numberOfLines={1}>
                     {pick(
                       `Diklaim ${formatDateTime(row.claimed_at, locale)}`,
                       `Claimed ${formatDateTime(row.claimed_at, locale)}`
                     )}
+                  </Text>
+                </View>
+              </View>
+
+              {row.status === 'cancelled' ? (
+                <View style={[styles.cancelledBar, { backgroundColor: theme.urgentSoft }]}>
+                  <Ionicons name="close-circle" size={14} color={theme.urgentInk} />
+                  <Text style={[styles.cancelledText, { color: theme.urgentInk }]}>
+                    {pick('Pesanan dibatalkan', 'Order cancelled')}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.stepperBox, { backgroundColor: theme.muted }]}>
+                  {orderSteps.map((step, i) => {
+                    const reached = i <= currentStep;
+                    const lineDone = i < currentStep;
+                    return (
+                      <View key={step.status} style={styles.stepCol}>
+                        <View style={styles.stepTrackRow}>
+                          {i > 0 ? (
+                            <View
+                              style={[
+                                styles.stepLine,
+                                { backgroundColor: reached ? theme.primary : theme.border },
+                              ]}
+                            />
+                          ) : (
+                            <View style={styles.stepLineSpacer} />
+                          )}
+                          <View
+                            style={[
+                              styles.stepDot,
+                              {
+                                backgroundColor: reached ? theme.primary : theme.card,
+                                borderColor: reached ? theme.primary : theme.border,
+                              },
+                            ]}
+                          >
+                            {reached ? (
+                              <Ionicons name="checkmark" size={11} color={theme.primaryForeground} />
+                            ) : null}
+                          </View>
+                          {i < orderSteps.length - 1 ? (
+                            <View
+                              style={[
+                                styles.stepLine,
+                                { backgroundColor: lineDone ? theme.primary : theme.border },
+                              ]}
+                            />
+                          ) : (
+                            <View style={styles.stepLineSpacer} />
+                          )}
+                        </View>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.stepLabel,
+                            { color: reached ? theme.text : theme.textSecondary },
+                          ]}
+                        >
+                          {step.label}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              <View style={[styles.metaBox, { borderTopColor: theme.border }]}>
+                <View style={styles.metaRow}>
+                  <Ionicons name="storefront-outline" size={13.5} color={theme.textSecondary} />
+                  <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {pick('Penyedia', 'Provider')}: {row.donations?.profiles?.organization_name ?? '-'}
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Ionicons name="people-outline" size={13.5} color={theme.textSecondary} />
+                  <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {pick('Mitra', 'Partner')}: {row.profiles?.organization_name ?? '-'}
                   </Text>
                 </View>
               </View>
@@ -243,39 +304,69 @@ function OrdersList({ status }: { status?: string }) {
 }
 
 const styles = StyleSheet.create({
-  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusBleed: { marginHorizontal: -20 },
+  statusRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   statusTab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
   statusTabDot: { width: 7, height: 7, borderRadius: 4 },
-  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
-  card: { padding: 15, gap: 11 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  iconBox: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  titleCopy: { flex: 1, gap: 5 },
-  name: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.3 },
+  card: { padding: 14, gap: 10 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  iconBox: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  titleCopy: { flex: 1, minWidth: 0, gap: 3 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  name: { flex: 1, fontFamily: jakartaFont('extrabold'), fontSize: 15.5, letterSpacing: -0.3 },
+  metaCompact: { fontFamily, fontSize: 12 },
   statusPill: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8.5,
+    gap: 4.5,
+    paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 999,
   },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
-  metaBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 5 },
+  statusDot: { width: 5.5, height: 5.5, borderRadius: 3 },
+  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
+  cancelledBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 11,
+  },
+  cancelledText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
+  stepperBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 9,
+    borderRadius: 13,
+  },
+  stepCol: { flex: 1, alignItems: 'center', gap: 5 },
+  stepTrackRow: { width: '100%', flexDirection: 'row', alignItems: 'center' },
+  stepLine: { flex: 1, height: 2, borderRadius: 1 },
+  stepLineSpacer: { flex: 1 },
+  stepDot: {
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepLabel: { fontFamily: jakartaFont('bold'), fontSize: 11, textAlign: 'center' },
+  metaBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 9, gap: 4 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  meta: { flex: 1, fontFamily, fontSize: 13, lineHeight: 18 },
+  meta: { flex: 1, fontFamily, fontSize: 12.5, lineHeight: 17 },
 
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
   emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },

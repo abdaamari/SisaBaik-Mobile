@@ -8,7 +8,6 @@ import {
   Linking,
   Platform,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +17,7 @@ import {
 import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Freshness } from '@/components/freshness';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -28,6 +28,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { categoryLabel, orderStatusLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { hapticError, hapticSuccess } from '@/lib/haptics';
+import { cancelPickupReminder } from '@/lib/pickup-reminders';
 import { supabase } from '@/lib/supabase';
 
 type OrderStatus = 'pending' | 'in_transit' | 'completed' | 'cancelled';
@@ -165,6 +166,9 @@ function OrdersList({ status }: { status?: string }) {
         throw new Error(message);
       }
 
+      if (next === 'completed' || next === 'cancelled') {
+        void cancelPickupReminder(order.id);
+      }
       await load();
       setPendingAction(null);
       setPickupCodeInput('');
@@ -209,9 +213,7 @@ function OrdersList({ status }: { status?: string }) {
 
   const filters = (
     <>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <HorizontalScrollRow
         style={styles.statusBleed}
         contentContainerStyle={styles.statusRow}
       >
@@ -260,7 +262,7 @@ function OrdersList({ status }: { status?: string }) {
             </SpringPressable>
           );
         })}
-      </ScrollView>
+      </HorizontalScrollRow>
 
       {loading && !refreshing ? (
         <ListSkeleton />

@@ -15,8 +15,10 @@ import { AccountHeader, accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { PrimaryButton, TextField } from '@/components/form';
 import { GoogleSignIn } from '@/components/google-sign-in';
+import { HeroCard } from '@/components/hero-card';
+import { JellySticker } from '@/components/jelly-sticker';
 import { SpringPressable } from '@/components/spring-pressable';
-import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
+import { fontFamily, jakartaFont, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
 import { useLanguage, type Language } from '@/lib/i18n';
@@ -92,17 +94,20 @@ export default function Login() {
         >
           <AccountHeader />
 
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={[accountStyles.title, { color: theme.text }]}>
-              {pick('Selamat datang kembali', 'Welcome back')}
-            </Text>
-            <Text style={[styles.description, { color: theme.textSecondary }]}>
-              {pick(
-                'Masuk untuk melanjutkan donasi dan penyaluran makanan bersama SisaBaik.',
-                'Sign in to continue sharing and distributing food with SisaBaik.'
-              )}
-            </Text>
-          </View>
+          <HeroCard contentStyle={styles.heroBannerContent}>
+            <View style={styles.heroCopy}>
+              <Text accessibilityRole="header" style={styles.heroTitle}>
+                {pick('Selamat datang kembali', 'Welcome back')}
+              </Text>
+              <Text style={styles.heroSub}>
+                {pick('Lanjutkan berbagi & selamatkan makanan.', 'Continue sharing & rescuing food.')}
+              </Text>
+            </View>
+            <JellySticker
+              style={styles.heroSticker}
+              accessibilityLabel={pick('Stiker Selamatkan Makanan', 'Save Food sticker')}
+            />
+          </HeroCard>
 
           <View style={[styles.authCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <GoogleSignIn onSuccess={(role) => router.replace(role ? ROLE_HOME[role] : '/complete-profile')} />
@@ -174,8 +179,29 @@ export default function Login() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center' },
-  header: { gap: Spacing.two, marginTop: Spacing.one },
-  description: { fontFamily, fontSize: 15, lineHeight: 22 },
+  heroBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  heroCopy: { flex: 1, minWidth: 0, gap: 3 },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.5,
+  },
+  heroSub: {
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontFamily,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+  heroSticker: { width: 46, height: 46 },
   authCard: {
     borderRadius: Theme.radiusXL,
     borderWidth: 1,

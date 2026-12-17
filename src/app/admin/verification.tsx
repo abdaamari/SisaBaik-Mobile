@@ -116,15 +116,6 @@ export default function AdminVerification() {
         placeholder={pick('Cari nama organisasi, jenis, alamat...', 'Search organization, type, address...')}
       />
 
-      {!pending && !loadError && data.total > 0 ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `${data.total.toLocaleString(locale)} mitra menunggu verifikasi`,
-            `${data.total.toLocaleString(locale)} ${data.total === 1 ? 'partner' : 'partners'} awaiting verification`
-          )}
-        </Text>
-      ) : null}
-
       {pending ? (
         <ListSkeleton />
       ) : loadError ? (
@@ -274,38 +265,37 @@ export default function AdminVerification() {
 }
 
 const styles = StyleSheet.create({
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
-  partnerCard: { padding: 15, gap: 12 },
+  partnerCard: { padding: 14, gap: 10 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  avatarBox: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  titleCopy: { flex: 1, gap: 5 },
-  name: { fontFamily: jakartaFont('bold'), fontSize: 16.5, letterSpacing: -0.3 },
+  avatarBox: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  titleCopy: { flex: 1, gap: 4 },
+  name: { fontFamily: jakartaFont('extrabold'), fontSize: 15.5, letterSpacing: -0.3 },
   pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8.5,
+    gap: 4.5,
+    paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 999,
   },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
-  typePill: { paddingHorizontal: 8.5, paddingVertical: 3.5, borderRadius: 999 },
-  typePillText: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
-  detailsBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 6 },
+  statusDot: { width: 5.5, height: 5.5, borderRadius: 3 },
+  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
+  typePill: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999 },
+  typePillText: { fontFamily: jakartaFont('semibold'), fontSize: 11 },
+  detailsBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 9, gap: 5 },
   detailRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  meta: { flex: 1, fontFamily, fontSize: 13.5, lineHeight: 19 },
+  meta: { flex: 1, fontFamily, fontSize: 13, lineHeight: 18 },
   verifyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
-    minHeight: 46,
-    borderRadius: 14,
-    paddingVertical: 11,
+    gap: 6,
+    minHeight: 44,
+    borderRadius: 13,
+    paddingVertical: 10,
   },
-  verifyBtnText: { fontFamily: jakartaFont('bold'), fontSize: 14.5 },
+  verifyBtnText: { fontFamily: jakartaFont('bold'), fontSize: 14 },
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
   emptyIconWrap: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   emptyTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16, textAlign: 'center' },

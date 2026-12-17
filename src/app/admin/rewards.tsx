@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,6 +12,7 @@ import {
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { SearchField, TextField } from '@/components/form';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -359,7 +359,7 @@ export default function AdminRewards() {
             placeholder={pick('Cari nama atau deskripsi hadiah...', 'Search reward name or description...')}
           />
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+          <HorizontalScrollRow style={styles.statusBleed} contentContainerStyle={styles.statusRow}>
             {(['all', 'active', 'inactive'] as const).map(value => {
               const selected = statusFilter === value;
               return (
@@ -392,16 +392,7 @@ export default function AdminRewards() {
                 </SpringPressable>
               );
             })}
-          </ScrollView>
-
-          {!pending && !error && data.total > 0 ? (
-            <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-              {pick(
-                `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} hadiah`,
-                `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} rewards`
-              )}
-            </Text>
-          ) : null}
+          </HorizontalScrollRow>
 
           {pending ? (
             <ListSkeleton />
@@ -654,17 +645,17 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   grow: { flex: 1 },
 
-  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusBleed: { marginHorizontal: -20 },
+  statusRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   statusTab: {
-    paddingHorizontal: 15,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
-  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
-  rewardCard: { padding: 14, gap: 12 },
+  rewardCard: { padding: 14, gap: 10 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: { width: 70, height: 70, borderRadius: 15 },
   thumbPlaceholder: { width: 70, height: 70, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },

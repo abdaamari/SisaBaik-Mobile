@@ -6,6 +6,7 @@ import { searchFilter } from '@/lib/feature-rules';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Freshness } from '@/components/freshness';
 import { Chip, SearchField, TextField } from '@/components/form';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { PickupMap } from '@/components/pickup-map';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -19,7 +20,6 @@ import {
   Alert,
   Linking,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -481,18 +481,16 @@ function DonationsList({ status }: { status?: string }) {
             />
 
             <Field label={pick('Kategori', 'Category')}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                <View style={styles.chips}>
-                  {DONATION_CATEGORIES.map((option) => (
-                    <Chip
-                      key={option}
-                      label={categoryLabel(option, lang)}
-                      selected={category === option}
-                      onPress={() => setCategory(option)}
-                    />
-                  ))}
-                </View>
-              </ScrollView>
+              <HorizontalScrollRow contentContainerStyle={styles.chips}>
+                {DONATION_CATEGORIES.map((option) => (
+                  <Chip
+                    key={option}
+                    label={categoryLabel(option, lang)}
+                    selected={category === option}
+                    onPress={() => setCategory(option)}
+                  />
+                ))}
+              </HorizontalScrollRow>
             </Field>
 
             <TextField
@@ -764,9 +762,8 @@ function DonationsList({ status }: { status?: string }) {
             </SpringPressable>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <HorizontalScrollRow
+            style={styles.statusBleed}
             contentContainerStyle={styles.statusRow}
           >
             {STATUS_FILTER_VALUES.map(value => {
@@ -806,7 +803,7 @@ function DonationsList({ status }: { status?: string }) {
                 </SpringPressable>
               );
             })}
-          </ScrollView>
+          </HorizontalScrollRow>
 
           {showFilters ? (
             <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -912,15 +909,6 @@ function DonationsList({ status }: { status?: string }) {
             </View>
           ) : null}
 
-          {!loading && !loadError && totalCount > 0 ? (
-            <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-              {pick(
-                `Menampilkan ${visibleDonations.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} donasi`,
-                `Showing ${visibleDonations.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} donations`
-              )}
-            </Text>
-          ) : null}
-
           {loading && !refreshing ? (
             <ListSkeleton />
           ) : loadError ? null : totalCount === 0 ? (
@@ -1014,30 +1002,21 @@ function DonationsList({ status }: { status?: string }) {
                           <Text style={[styles.cardName, { color: theme.text }]} numberOfLines={1}>
                             {donation.food_name}
                           </Text>
-                          <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
-                        </View>
-
-                        <View style={styles.cardPillsRow}>
                           <View style={[styles.statusPill, { backgroundColor: theme[tone.bg] }]}>
                             <View style={[styles.statusPillDot, { backgroundColor: theme[tone.dot] }]} />
                             <Text style={[styles.statusPillText, { color: theme[tone.ink] }]}>
                               {statusLabel(donation.status, lang)}
                             </Text>
                           </View>
-                          <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                            <Text style={[styles.infoPillText, { color: theme.textSecondary }]}>
-                              {categoryLabel(donation.category, lang)}
-                            </Text>
-                          </View>
-                          <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                            <Text style={[styles.infoPillText, { color: theme.text }]}>
-                              {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
-                            </Text>
-                          </View>
                         </View>
 
+                        <Text style={[styles.metaCompact, { color: theme.textSecondary }]} numberOfLines={1}>
+                          {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)} ·{' '}
+                          {categoryLabel(donation.category, lang)}
+                        </Text>
+
                         <View style={styles.addressRow}>
-                          <Ionicons name="location-outline" size={14} color={theme.textSecondary} />
+                          <Ionicons name="location-outline" size={13} color={theme.textSecondary} />
                           <Text style={[styles.addressText, { color: theme.textSecondary }]} numberOfLines={1}>
                             {donation.pickup_address}
                           </Text>
@@ -1066,7 +1045,7 @@ function DonationsList({ status }: { status?: string }) {
                             <ActivityIndicator color={theme.urgentInk} size="small" />
                           ) : (
                             <>
-                              <Ionicons name="close-circle-outline" size={16} color={theme.urgentInk} />
+                              <Ionicons name="close-circle-outline" size={15} color={theme.urgentInk} />
                               <Text style={[styles.cancelLabel, { color: theme.urgentInk }]}>
                                 {pick('Batalkan donasi', 'Cancel donation')}
                               </Text>
@@ -1074,6 +1053,19 @@ function DonationsList({ status }: { status?: string }) {
                           )}
                         </SpringPressable>
                       </View>
+                    ) : donation.status === 'claimed' ? (
+                      <SpringPressable
+                        onPress={() => router.push(`/provider/donation/${donation.id}`)}
+                        scaleTo={0.97}
+                        accessibilityRole="button"
+                        style={[styles.codeHintBtn, { backgroundColor: theme.secondary }]}
+                      >
+                        <Ionicons name="key-outline" size={15} color={theme.primary} />
+                        <Text style={[styles.codeHintText, { color: theme.primary }]}>
+                          {pick('Lihat kode serah-terima', 'View handover code')}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={15} color={theme.primary} />
+                      </SpringPressable>
                     ) : null}
                   </Card>
                 );
@@ -1271,17 +1263,21 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 13,
   },
+  statusBleed: {
+    marginHorizontal: -20,
+  },
   statusRow: {
     flexDirection: 'row',
     gap: 8,
+    paddingHorizontal: 20,
     paddingVertical: 2,
   },
   statusTab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
@@ -1292,7 +1288,7 @@ const styles = StyleSheet.create({
   },
   statusTabLabel: {
     fontFamily: jakartaFont('bold'),
-    fontSize: 13,
+    fontSize: 12.5,
   },
   filterPanel: {
     borderRadius: 20,
@@ -1355,80 +1351,65 @@ const styles = StyleSheet.create({
     fontFamily: jakartaFont('bold'),
     fontSize: 12,
   },
-  resultMeta: {
-    fontFamily: jakartaFont('semibold'),
-    fontSize: 12.5,
-    marginBottom: -4,
-  },
   ...cardStyles,
   donationCard: {
-    padding: 15,
-    gap: 12,
+    padding: 14,
+    gap: 11,
   },
   cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
+    gap: 12,
   },
   cardThumb: {
-    width: 72,
-    height: 72,
-    borderRadius: 16,
+    width: 64,
+    height: 64,
+    borderRadius: 15,
   },
   cardThumbPlaceholder: {
-    width: 72,
-    height: 72,
-    borderRadius: 16,
+    width: 64,
+    height: 64,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardInfo: {
     flex: 1,
-    gap: 6,
+    minWidth: 0,
+    gap: 3.5,
   },
   cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 8,
   },
   cardName: {
     flex: 1,
-    fontFamily: jakartaFont('bold'),
-    fontSize: 16,
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 15.5,
     letterSpacing: -0.3,
   },
-  cardPillsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
+  metaCompact: {
+    fontFamily,
+    fontSize: 12,
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4.5,
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 999,
   },
   statusPillDot: {
-    width: 6,
-    height: 6,
+    width: 5.5,
+    height: 5.5,
     borderRadius: 3,
   },
   statusPillText: {
     fontFamily: jakartaFont('bold'),
-    fontSize: 11.5,
-  },
-  infoPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 999,
-  },
-  infoPillText: {
-    fontFamily: jakartaFont('semibold'),
-    fontSize: 11.5,
+    fontSize: 11,
   },
   addressRow: {
     flexDirection: 'row',
@@ -1438,26 +1419,39 @@ const styles = StyleSheet.create({
   addressText: {
     flex: 1,
     fontFamily,
-    fontSize: 12.5,
+    fontSize: 12,
   },
   cardFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 12,
-    gap: 10,
+    paddingTop: 10,
+    gap: 9,
   },
   cancelButton: {
     flexDirection: 'row',
     gap: 6,
-    minHeight: 40,
+    minHeight: 38,
     justifyContent: 'center',
     borderWidth: 1,
     borderRadius: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
     alignItems: 'center',
   },
   cancelLabel: {
     fontFamily: jakartaFont('bold'),
-    fontSize: 13.5,
+    fontSize: 13,
+  },
+  codeHintBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 38,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+  },
+  codeHintText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 13,
   },
   emptyBox: {
     alignItems: 'center',

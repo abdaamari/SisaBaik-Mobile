@@ -5,13 +5,13 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
 import { Chip, SearchField } from '@/components/form';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -199,7 +199,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
         </SpringPressable>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roleTabsRow}>
+      <HorizontalScrollRow style={styles.statusBleed} contentContainerStyle={styles.roleTabsRow}>
         {(['all', 'provider', 'partner', 'admin'] as const).map((value) => {
           const selected = roleFilter === value;
           return (
@@ -228,7 +228,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
             </SpringPressable>
           );
         })}
-      </ScrollView>
+      </HorizontalScrollRow>
 
       {showFilters ? (
         <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -282,15 +282,6 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
             <Ionicons name="close" size={14} color={theme.secondaryForeground} />
           </SpringPressable>
         </View>
-      ) : null}
-
-      {!loading && !loadError && totalCount > 0 ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `Menampilkan ${visible.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} pengguna`,
-            `Showing ${visible.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} users`
-          )}
-        </Text>
       ) : null}
 
       {loading && !refreshing ? (
@@ -546,14 +537,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   filterBadgeText: { fontFamily: jakartaFont('bold'), fontSize: 10.5, lineHeight: 13 },
-  roleTabsRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusBleed: { marginHorizontal: -20 },
+  roleTabsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   roleTab: {
-    paddingHorizontal: 15,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
-  roleTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  roleTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
   filterPanel: { borderRadius: 20, borderWidth: 1, padding: 15, gap: 12 },
   filterHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   filterSectionTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 11, letterSpacing: 0.7 },
@@ -569,9 +561,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   activeTagText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
 
-  userCard: { padding: 15, gap: 12 },
+  userCard: { padding: 14, gap: 10 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatarBox: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   titleCopy: { flex: 1, gap: 5 },

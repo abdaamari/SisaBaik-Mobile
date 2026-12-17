@@ -2,9 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { SearchField } from '@/components/form';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -97,7 +98,7 @@ function DonationsList({ status }: { status?: string }) {
         placeholder={pick('Cari makanan atau penyedia...', 'Search food or provider...')}
       />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+      <HorizontalScrollRow style={styles.statusBleed} contentContainerStyle={styles.statusRow}>
         {(['all', 'available', 'claimed', 'delivered', 'cancelled'] as const).map((item) => {
           const selected = statusFilter === item;
           const dotColor = item === 'all' ? undefined : theme[STATUS_TONE[item].dot];
@@ -135,16 +136,7 @@ function DonationsList({ status }: { status?: string }) {
             </SpringPressable>
           );
         })}
-      </ScrollView>
-
-      {!pending && !loadError && data.total > 0 ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} donasi`,
-            `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} donations`
-          )}
-        </Text>
-      ) : null}
+      </HorizontalScrollRow>
 
       {pending ? (
         <ListSkeleton />
@@ -211,33 +203,26 @@ function DonationsList({ status }: { status?: string }) {
                 )}
 
                 <View style={styles.copy}>
-                  <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
-                    {row.food_name}
-                  </Text>
-                  <View style={styles.providerRow}>
-                    <Ionicons name="storefront-outline" size={13.5} color={theme.primary} />
-                    <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {row.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
+                  <View style={styles.titleLine}>
+                    <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+                      {row.food_name}
                     </Text>
-                  </View>
-                  <View style={styles.pillsRow}>
                     <View style={[styles.statusPill, { backgroundColor: theme[tone.bg] }]}>
                       <View style={[styles.statusDot, { backgroundColor: theme[tone.dot] }]} />
                       <Text style={[styles.statusText, { color: theme[tone.ink] }]}>
                         {statusLabel(row.status, lang)}
                       </Text>
                     </View>
-                    <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                      <Text style={[styles.infoPillText, { color: theme.textSecondary }]}>
-                        {categoryLabel(row.category, lang)}
-                      </Text>
-                    </View>
-                    <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                      <Text style={[styles.infoPillText, { color: theme.text }]}>
-                        {row.quantity.toLocaleString(locale)} {unitLabel(row.unit, lang)}
-                      </Text>
-                    </View>
                   </View>
+                  <View style={styles.providerRow}>
+                    <Ionicons name="storefront-outline" size={13} color={theme.primary} />
+                    <Text style={[styles.providerText, { color: theme.textSecondary }]} numberOfLines={1}>
+                      {row.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
+                    </Text>
+                  </View>
+                  <Text style={[styles.metaCompact, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {row.quantity.toLocaleString(locale)} {unitLabel(row.unit, lang)} · {categoryLabel(row.category, lang)}
+                  </Text>
                 </View>
               </View>
 
@@ -271,41 +256,41 @@ function DonationsList({ status }: { status?: string }) {
 }
 
 const styles = StyleSheet.create({
-  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusBleed: { marginHorizontal: -20 },
+  statusRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   statusTab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
   statusTabDot: { width: 7, height: 7, borderRadius: 4 },
-  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
-  card: { padding: 14, gap: 11 },
+  card: { padding: 14, gap: 10 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 68, height: 68, borderRadius: 15 },
-  thumbPlaceholder: { width: 68, height: 68, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  copy: { flex: 1, gap: 5 },
-  name: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.3 },
-  providerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  thumb: { width: 64, height: 64, borderRadius: 15 },
+  thumbPlaceholder: { width: 64, height: 64, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  copy: { flex: 1, minWidth: 0, gap: 3.5 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  name: { flex: 1, fontFamily: jakartaFont('extrabold'), fontSize: 15.5, letterSpacing: -0.3 },
+  providerRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  providerText: { flex: 1, fontFamily: jakartaFont('semibold'), fontSize: 12.5 },
   meta: { flex: 1, fontFamily, fontSize: 13 },
-  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 1 },
+  metaCompact: { fontFamily, fontSize: 12 },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8.5,
+    gap: 4.5,
+    paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 999,
   },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
-  infoPill: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999 },
-  infoPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
+  statusDot: { width: 5.5, height: 5.5, borderRadius: 3 },
+  statusText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
   cardFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 9,

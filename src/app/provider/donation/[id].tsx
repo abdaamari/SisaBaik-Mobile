@@ -8,7 +8,6 @@ import {
   Alert,
   Linking,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -19,6 +18,7 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Chip, PrimaryButton as Action, TextField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
 import { HeroCard, HeroGlassStrip } from '@/components/hero-card';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { PhotoLightbox } from '@/components/photo-lightbox';
 import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
@@ -360,18 +360,16 @@ export default function ProviderDonationDetail() {
 
           <View style={styles.editField}>
             <Text style={[styles.editLabel, { color: theme.text }]}>{pick('Kategori', 'Category')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.editChips}>
-                {DONATION_CATEGORIES.map((option) => (
-                  <Chip
-                    key={option}
-                    label={categoryLabel(option, lang)}
-                    selected={editCategory === option}
-                    onPress={() => setEditCategory(option)}
-                  />
-                ))}
-              </View>
-            </ScrollView>
+            <HorizontalScrollRow contentContainerStyle={styles.editChips}>
+              {DONATION_CATEGORIES.map((option) => (
+                <Chip
+                  key={option}
+                  label={categoryLabel(option, lang)}
+                  selected={editCategory === option}
+                  onPress={() => setEditCategory(option)}
+                />
+              ))}
+            </HorizontalScrollRow>
           </View>
 
           <TextField
@@ -474,17 +472,11 @@ export default function ProviderDonationDetail() {
   const tone = STATUS_TONE[donation.status];
 
   const infoItems: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }[] = [
-    {
-      icon: 'cube-outline',
-      label: pick('Jumlah', 'Quantity'),
-      value: `${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`,
-    },
-    { icon: 'time-outline', label: pick('Batas kelayakan', 'Best before'), value: formatDateTime(donation.expiry_time) },
+    { icon: 'location-outline', label: pick('Alamat pengambilan', 'Pickup address'), value: donation.pickup_address },
     { icon: 'calendar-outline', label: pick('Dicatat pada', 'Created at'), value: formatDateTime(donation.created_at) },
     ...(donation.updated_at
       ? [{ icon: 'refresh-outline' as const, label: pick('Terakhir diperbarui', 'Last updated'), value: formatDateTime(donation.updated_at) }]
       : []),
-    { icon: 'location-outline', label: pick('Alamat pengambilan', 'Pickup address'), value: donation.pickup_address },
     ...(donation.description
       ? [{ icon: 'document-text-outline' as const, label: pick('Kondisi / catatan', 'Condition / notes'), value: donation.description }]
       : []),
@@ -538,6 +530,11 @@ export default function ProviderDonationDetail() {
             {statusLabel(donation.status, lang)}
           </Text>
         </View>
+        <View style={styles.floatingMetaPill}>
+          <Text style={styles.floatingMetaText}>
+            {categoryLabel(donation.category, lang)} · {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
+          </Text>
+        </View>
       </View>
 
       <PhotoLightbox
@@ -587,6 +584,36 @@ export default function ProviderDonationDetail() {
           </Text>
         </HeroCard>
       ) : null}
+
+      {/* Quick Meta Strip */}
+      <View style={styles.quickMetaRow}>
+        <View style={[styles.quickMetaBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={[styles.quickMetaIcon, { backgroundColor: theme.secondary }]}>
+            <Ionicons name="cube-outline" size={16} color={theme.primary} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.infoLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+              {pick('Jumlah', 'Quantity')}
+            </Text>
+            <Text style={[styles.quickMetaValue, { color: theme.text }]} numberOfLines={1}>
+              {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
+            </Text>
+          </View>
+        </View>
+        <View style={[styles.quickMetaBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={[styles.quickMetaIcon, { backgroundColor: theme.soonSoft }]}>
+            <Ionicons name="time-outline" size={16} color={theme.soonInk} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.infoLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+              {pick('Layak sampai', 'Best before')}
+            </Text>
+            <Text style={[styles.quickMetaValue, { color: theme.text }]} numberOfLines={1}>
+              {formatDateTime(donation.expiry_time)}
+            </Text>
+          </View>
+        </View>
+      </View>
 
       {/* Freshness + Details Card */}
       <Card style={styles.detailCard}>
@@ -1012,4 +1039,26 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17.5,
   },
+  floatingMetaPill: {
+    position: 'absolute',
+    left: 12,
+    bottom: 12,
+    backgroundColor: 'rgba(14, 36, 71, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  floatingMetaText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  quickMetaRow: { flexDirection: 'row', gap: 10 },
+  quickMetaBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  quickMetaIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  quickMetaValue: { fontFamily: jakartaFont('extrabold'), fontSize: 13.5, marginTop: 1 },
 });

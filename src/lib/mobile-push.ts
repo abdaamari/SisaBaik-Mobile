@@ -59,7 +59,13 @@ export function useMobilePush(userId: string | undefined, role: Role | undefined
 
       let lastId: string | undefined;
       const open = async (response: NotificationResponse) => {
-        const id = response.notification.request.content.data?.notification_id;
+        const contentData = response.notification.request.content.data;
+        if (typeof contentData?.pickup_reminder_order_id === 'string' && !signal.aborted) {
+          push.clearLastNotificationResponse();
+          if (role === 'partner') router.navigate('/partner/orders');
+          return;
+        }
+        const id = contentData?.notification_id;
         if (typeof id !== 'string' || lastId === id || signal.aborted) return;
         lastId = id;
         push.clearLastNotificationResponse();

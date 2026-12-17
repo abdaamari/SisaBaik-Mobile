@@ -4,13 +4,13 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
 import { SearchField } from '@/components/form';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -148,7 +148,7 @@ export default function AdminRedemptions() {
         onSearch={value => { setSearch(value); setPage(1); }}
       />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
+      <HorizontalScrollRow style={styles.statusBleed} contentContainerStyle={styles.statusRow}>
         {filters.map(item => {
           const selected = filter === item.value;
           const dotColor = item.value === 'all' ? undefined : theme[STATUS[item.value].dot];
@@ -186,16 +186,7 @@ export default function AdminRedemptions() {
             </SpringPressable>
           );
         })}
-      </ScrollView>
-
-      {!pending && !error && data.total > 0 ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} permintaan`,
-            `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} requests`
-          )}
-        </Text>
-      ) : null}
+      </HorizontalScrollRow>
 
       {pending ? (
         <ListSkeleton />
@@ -333,21 +324,21 @@ export default function AdminRedemptions() {
 }
 
 const styles = StyleSheet.create({
-  statusRow: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  statusBleed: { marginHorizontal: -20 },
+  statusRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
   statusTab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
   },
   statusTabDot: { width: 7, height: 7, borderRadius: 4 },
-  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  statusTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
 
-  card: { padding: 15, gap: 12 },
+  card: { padding: 14, gap: 10 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBox: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   titleCopy: { flex: 1, gap: 5 },

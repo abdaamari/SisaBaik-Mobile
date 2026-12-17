@@ -16,6 +16,7 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { DonationsMap, distanceKm, formatDistance } from '@/components/donations-map';
 import { Chip as FilterChip, SearchField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
+import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -27,6 +28,7 @@ import { useAuth } from '@/lib/auth';
 import { DONATION_CATEGORIES } from '@/lib/donations';
 import { canClaimDonation, searchFilter } from '@/lib/feature-rules';
 import { categoryLabel, unitLabel, useLanguage } from '@/lib/i18n';
+import { schedulePickupReminder } from '@/lib/pickup-reminders';
 import { supabase } from '@/lib/supabase';
 
 type AvailableDonation = {
@@ -134,19 +136,33 @@ export default function PartnerDonations() {
       const { data, error } = await supabase.rpc('claim_donation', {
         p_donation_id: donation.id,
       });
-      const result = data as { success: boolean; error?: string } | null;
+      const result = data as { success: boolean; order_id?: string; error?: string } | null;
       if (error) throw error;
       if (!result?.success) {
         throw new Error(result?.error ?? pick('Gagal mengklaim donasi', 'Failed to claim donation'));
       }
 
+      const reminder = result.order_id
+        ? await schedulePickupReminder({
+            orderId: result.order_id,
+            foodName: donation.food_name,
+            expiryTime: donation.expiry_time,
+            lang,
+          })
+        : { scheduled: false };
+
       setClaimTarget(null);
       toast.show({
         title: pick('Donasi berhasil diklaim', 'Donation claimed'),
-        message: pick(
-          'Pantau penjemputannya di menu Pesanan saya.',
-          'Track your pickup in My orders.'
-        ),
+        message: reminder.scheduled
+          ? pick(
+              `Pengingat dipasang ${reminder.leadMinutes} menit sebelum kedaluwarsa.`,
+              `Reminder set for ${reminder.leadMinutes} minutes before expiry.`
+            )
+          : pick(
+              'Pantau penjemputannya di menu Pesanan saya.',
+              'Track your pickup in My orders.'
+            ),
       });
       router.push('/partner/orders');
     } catch (error) {
@@ -238,6 +254,40 @@ export default function PartnerDonations() {
           ) : null}
         </SpringPressable>
       </View>
+
+      <HorizontalScrollRow
+        style={styles.catBleed}
+        contentContainerStyle={styles.catRow}
+      >
+        {['Semua', ...DONATION_CATEGORIES].map((item) => {
+          const selected = category === item;
+          return (
+            <SpringPressable
+              key={item}
+              onPress={() => { setCategory(item); setPage(1); }}
+              scaleTo={0.93}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              style={[
+                styles.catTab,
+                {
+                  backgroundColor: selected ? theme.primary : theme.card,
+                  borderColor: selected ? theme.primary : theme.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.catTabLabel,
+                  { color: selected ? theme.primaryForeground : theme.text },
+                ]}
+              >
+                {item === 'Semua' ? pick('Semua', 'All') : categoryLabel(item, lang)}
+              </Text>
+            </SpringPressable>
+          );
+        })}
+      </HorizontalScrollRow>
 
       {showFilters ? (
         <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -366,15 +416,6 @@ export default function PartnerDonations() {
         })}
       </View>
 
-      {!loading && !loadError && totalCount > 0 && viewMode === 'list' ? (
-        <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {pick(
-            `Menampilkan ${visibleDonations.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} donasi tersedia`,
-            `Showing ${visibleDonations.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} available donations`
-          )}
-        </Text>
-      ) : null}
-
       {!loading && !loadError && viewMode === 'map' && visibleDonations.length > 0 ? (
         <DonationsMap
           donations={visibleDonations}
@@ -459,64 +500,59 @@ export default function PartnerDonations() {
           return (
             <Card key={donation.id} style={styles.donationCard}>
               <SpringPressable
-                style={styles.cardTopRow}
-                scaleTo={0.98}
+                scaleTo={0.985}
                 haptic
                 onPress={() => router.push(`/partner/donation/${donation.id}`)}
               >
-                {donation.image_url ? (
-                  <Image
-                    source={donation.image_url}
-                    cachePolicy="memory-disk"
-                    contentFit="cover"
-                    style={styles.cardThumb}
-                  />
-                ) : (
-                  <View style={[styles.cardThumbPlaceholder, { backgroundColor: theme.secondary }]}>
-                    <Ionicons name="restaurant-outline" size={26} color={theme.primary} />
-                  </View>
-                )}
+                <View style={styles.mediaWrap}>
+                  {donation.image_url ? (
+                    <Image
+                      source={donation.image_url}
+                      cachePolicy="memory-disk"
+                      contentFit="cover"
+                      style={styles.mediaPhoto}
+                    />
+                  ) : (
+                    <View style={[styles.mediaPlaceholder, { backgroundColor: theme.secondary }]}>
+                      <Ionicons name="restaurant-outline" size={34} color={theme.primary} />
+                    </View>
+                  )}
 
-                <View style={styles.cardInfo}>
+                  <View style={[styles.floatingCatPill, { backgroundColor: theme.card }]}>
+                    <Text style={[styles.floatingCatText, { color: theme.text }]}>
+                      {categoryLabel(donation.category, lang)}
+                    </Text>
+                  </View>
+
+                  {distLabel ? (
+                    <View style={[styles.floatingDistPill, { backgroundColor: theme.freshSoft }]}>
+                      <Ionicons name="navigate" size={11} color={theme.freshInk} />
+                      <Text style={[styles.distPillText, { color: theme.freshInk }]}>
+                        {distLabel}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.floatingQtyPill}>
+                    <Ionicons name="cube-outline" size={12} color="#FFFFFF" />
+                    <Text style={styles.floatingQtyText}>
+                      {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.cardBody}>
                   <View style={styles.cardTitleRow}>
                     <Text style={[styles.cardName, { color: theme.text }]} numberOfLines={1}>
                       {donation.food_name}
                     </Text>
-                    <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+                    <Ionicons name="chevron-forward" size={17} color={theme.textSecondary} />
                   </View>
 
                   <View style={styles.providerRow}>
-                    <Ionicons name="storefront-outline" size={13.5} color={theme.primary} />
+                    <Ionicons name="storefront-outline" size={13} color={theme.primary} />
                     <Text style={[styles.providerText, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {donation.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
-                    </Text>
-                  </View>
-
-                  <View style={styles.cardPillsRow}>
-                    <View style={[styles.infoPill, { backgroundColor: theme.secondary }]}>
-                      <Text style={[styles.infoPillText, { color: theme.secondaryForeground }]}>
-                        {categoryLabel(donation.category, lang)}
-                      </Text>
-                    </View>
-                    <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                      <Text style={[styles.infoPillText, { color: theme.text }]}>
-                        {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
-                      </Text>
-                    </View>
-                    {distLabel ? (
-                      <View style={[styles.distPill, { backgroundColor: theme.freshSoft }]}>
-                        <Ionicons name="navigate" size={11} color={theme.freshInk} />
-                        <Text style={[styles.distPillText, { color: theme.freshInk }]}>
-                          {distLabel}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={styles.addressRow}>
-                    <Ionicons name="location-outline" size={13.5} color={theme.textSecondary} />
-                    <Text style={[styles.addressText, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {donation.pickup_address}
+                      {donation.profiles?.organization_name ?? pick('Penyedia', 'Provider')} · {donation.pickup_address}
                     </Text>
                   </View>
                 </View>
@@ -710,7 +746,16 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   activeTagText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
-  resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  catBleed: { marginHorizontal: -20 },
+  catRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 },
+  catTab: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  catTabLabel: { fontFamily: jakartaFont('bold'), fontSize: 12.5 },
+
   viewToggleBar: { flexDirection: 'row', padding: 4, borderRadius: 14, borderWidth: 1, gap: 4 },
   viewToggleBtn: {
     flex: 1,
@@ -722,47 +767,80 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   viewToggleLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  distPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  distPillText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  distPillText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
 
-  donationCard: { padding: 15, gap: 12 },
-  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  cardThumb: { width: 74, height: 74, borderRadius: 16 },
-  cardThumbPlaceholder: { width: 74, height: 74, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  cardInfo: { flex: 1, gap: 5 },
+  donationCard: { padding: 0, overflow: 'hidden' },
+  mediaWrap: { width: '100%', height: 152, position: 'relative' },
+  mediaPhoto: { width: '100%', height: '100%' },
+  mediaPlaceholder: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
+  floatingCatPill: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  floatingCatText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
+  floatingDistPill: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8.5,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  floatingQtyPill: {
+    position: 'absolute',
+    bottom: 9,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(10, 22, 46, 0.74)',
+  },
+  floatingQtyText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+
+  cardBody: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10, gap: 4 },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  cardName: { flex: 1, fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.3 },
+  cardName: { flex: 1, fontFamily: jakartaFont('extrabold'), fontSize: 16, letterSpacing: -0.3 },
   providerRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  providerText: { flex: 1, fontFamily: jakartaFont('semibold'), fontSize: 12.5 },
-  cardPillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 1 },
-  infoPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  infoPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
-  addressRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  addressText: { flex: 1, fontFamily, fontSize: 12.5 },
-  cardFooter: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 10 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  providerText: { flex: 1, fontFamily, fontSize: 12.5 },
+  cardFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   chat: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: 13,
     borderWidth: 1,
     paddingHorizontal: 12,
   },
   claim: {
-    flex: 1.2,
+    flex: 1.3,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    minHeight: 44,
+    minHeight: 42,
     borderRadius: 13,
     paddingHorizontal: 12,
   },
-  actionLabel: { fontFamily: jakartaFont('bold'), fontSize: 14 },
+  actionLabel: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
 
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
   emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },

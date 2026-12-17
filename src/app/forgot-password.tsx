@@ -8,7 +8,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountHeader, accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { PrimaryButton, TextField } from '@/components/form';
-import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
+import { HeroCard } from '@/components/hero-card';
+import { fontFamily, jakartaFont, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
@@ -93,17 +94,19 @@ export default function ForgotPassword() {
             </View>
           ) : (
             <>
-              <View style={styles.header}>
-                <Text style={[accountStyles.title, { color: theme.text }]}>
-                  {pick('Lupa password?', 'Forgot password?')}
-                </Text>
-                <Text style={[styles.description, { color: theme.textSecondary }]}>
-                  {pick(
-                    'Masukkan email terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang password Anda.',
-                    'Enter your registered email. We will send a link to reset your password.'
-                  )}
-                </Text>
-              </View>
+              <HeroCard contentStyle={styles.heroBannerContent}>
+                <View style={styles.heroIconBox}>
+                  <Ionicons name="key-outline" size={22} color="#FFEBB7" />
+                </View>
+                <View style={styles.heroCopy}>
+                  <Text style={styles.heroTitle}>
+                    {pick('Lupa password?', 'Forgot password?')}
+                  </Text>
+                  <Text style={styles.heroSub}>
+                    {pick('Kami kirim tautan reset ke email Anda.', 'We will send a reset link to your email.')}
+                  </Text>
+                </View>
+              </HeroCard>
 
               <View style={[styles.authCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
                 <TextField
@@ -142,8 +145,37 @@ export default function ForgotPassword() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'center' },
-  header: { gap: Spacing.two },
-  description: { fontFamily, fontSize: 15, lineHeight: 22 },
+  heroBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  heroIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCopy: { flex: 1, minWidth: 0, gap: 2 },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 19.5,
+    lineHeight: 24.5,
+    letterSpacing: -0.5,
+  },
+  heroSub: {
+    color: 'rgba(255, 255, 255, 0.84)',
+    fontFamily,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
   authCard: {
     borderRadius: Theme.radiusXL,
     borderWidth: 1,
