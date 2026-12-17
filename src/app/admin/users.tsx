@@ -20,6 +20,7 @@ import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { searchFilter } from '@/lib/feature-rules';
+import { orgTypeLabel, roleLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type UserRow = {
@@ -33,23 +34,21 @@ type UserRow = {
   created_at: string;
 };
 
-const dateFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-
-function formatDate(value: string) {
-  return dateFormat.format(new Date(value));
+function formatDate(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value));
 }
 
 const ROLE: Record<
   UserRow['role'],
-  { label: string; bg: ThemeColor; ink: ThemeColor; icon: keyof typeof Ionicons.glyphMap }
+  { bg: ThemeColor; ink: ThemeColor; icon: keyof typeof Ionicons.glyphMap }
 > = {
-  provider: { label: 'Penyedia', bg: 'secondary', ink: 'secondaryForeground', icon: 'storefront-outline' },
-  partner: { label: 'Mitra', bg: 'soonSoft', ink: 'soonInk', icon: 'people-outline' },
-  admin: { label: 'Admin', bg: 'muted', ink: 'textSecondary', icon: 'shield-checkmark-outline' },
+  provider: { bg: 'secondary', ink: 'secondaryForeground', icon: 'storefront-outline' },
+  partner: { bg: 'soonSoft', ink: 'soonInk', icon: 'people-outline' },
+  admin: { bg: 'muted', ink: 'textSecondary', icon: 'shield-checkmark-outline' },
 };
 
 type RoleFilter = UserRow['role'] | 'all';
@@ -62,6 +61,7 @@ export default function AdminUsers() {
 
 function UsersList({ params }: { params: { role?: string; verified?: string } }) {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const { session } = useAuth();
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -114,10 +114,15 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
       } as never);
       if (error) throw error;
       const result = data as { success?: boolean; error?: string } | null;
-      if (result && result.success === false) throw new Error(result.error || 'Gagal memverifikasi');
+      if (result && result.success === false) {
+        throw new Error(result.error || pick('Gagal memverifikasi', 'Verification failed'));
+      }
       await load();
     } catch (error) {
-      Alert.alert('Gagal memperbarui mitra', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal memperbarui mitra', 'Failed to update partner'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusyId(null);
     }
@@ -132,11 +137,22 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
       } as never);
       if (error) throw error;
       const result = data as { success?: boolean; error?: string } | null;
-      if (!result?.success) throw new Error(result?.error ?? 'Gagal mengubah peran');
+      if (!result?.success) {
+        throw new Error(result?.error ?? pick('Gagal mengubah peran', 'Failed to change role'));
+      }
       await load();
-      Alert.alert('Peran diperbarui', `${user.organization_name} sekarang berperan sebagai ${ROLE[role].label}.`);
+      Alert.alert(
+        pick('Peran diperbarui', 'Role updated'),
+        pick(
+          `${user.organization_name} sekarang berperan sebagai ${roleLabel(role, lang)}.`,
+          `${user.organization_name} now has the ${roleLabel(role, lang)} role.`
+        )
+      );
     } catch (error) {
-      Alert.alert('Gagal mengubah peran', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal mengubah peran', 'Failed to change role'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusyId(null);
     }
@@ -147,16 +163,19 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
       <View style={styles.searchRow}>
         <View style={styles.searchFlex}>
           <SearchField
-            label="Cari pengguna"
+            label={pick('Cari pengguna', 'Search users')}
             value={search}
             onSearch={(value) => changeFilter(setSearch, value)}
-            placeholder="Cari organisasi, alamat, telepon..."
+            placeholder={pick('Cari organisasi, alamat, telepon...', 'Search organization, address, phone...')}
           />
         </View>
         <Pressable
           onPress={() => setShowFilters(open => !open)}
           accessibilityRole="button"
-          accessibilityLabel={`Filter status verifikasi${extraFilterCount ? ', 1 aktif' : ''}`}
+          accessibilityLabel={pick(
+            `Filter status verifikasi${extraFilterCount ? ', 1 aktif' : ''}`,
+            `Verification status filter${extraFilterCount ? ', 1 active' : ''}`
+          )}
           accessibilityState={{ expanded: showFilters }}
           style={({ pressed }) => [
             styles.filterToggle,
@@ -181,14 +200,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roleTabsRow}>
-        {(
-          [
-            ['all', 'Semua'],
-            ['provider', 'Penyedia'],
-            ['partner', 'Mitra'],
-            ['admin', 'Admin'],
-          ] as const
-        ).map(([value, label]) => {
+        {(['all', 'provider', 'partner', 'admin'] as const).map((value) => {
           const selected = roleFilter === value;
           return (
             <Pressable
@@ -211,7 +223,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                   { color: selected ? theme.primaryForeground : theme.text },
                 ]}
               >
-                {label}
+                {value === 'all' ? pick('Semua', 'All') : roleLabel(value, lang)}
               </Text>
             </Pressable>
           );
@@ -222,20 +234,20 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
         <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View style={styles.filterHeader}>
             <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
-              STATUS VERIFIKASI
+              {pick('STATUS VERIFIKASI', 'VERIFICATION STATUS')}
             </Text>
             {extraFilterCount > 0 ? (
               <Pressable onPress={() => changeFilter(setVerificationFilter, 'all')} accessibilityRole="button">
-                <Text style={[styles.resetText, { color: theme.primary }]}>Reset</Text>
+                <Text style={[styles.resetText, { color: theme.primary }]}>{pick('Reset', 'Reset')}</Text>
               </Pressable>
             ) : null}
           </View>
           <View style={styles.chips}>
             {(
               [
-                ['all', 'Semua status'],
-                ['verified', 'Terverifikasi'],
-                ['unverified', 'Belum terverifikasi'],
+                ['all', pick('Semua status', 'All statuses')],
+                ['verified', pick('Terverifikasi', 'Verified')],
+                ['unverified', pick('Belum terverifikasi', 'Unverified')],
               ] as const
             ).map(([value, label]) => (
               <Chip
@@ -257,7 +269,10 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
             style={[styles.activeTag, { backgroundColor: theme.secondary }]}
           >
             <Text style={[styles.activeTagText, { color: theme.secondaryForeground }]}>
-              Status: {verificationFilter === 'verified' ? 'Terverifikasi' : 'Belum terverifikasi'}
+              {pick(
+                `Status: ${verificationFilter === 'verified' ? 'Terverifikasi' : 'Belum terverifikasi'}`,
+                `Status: ${verificationFilter === 'verified' ? 'Verified' : 'Unverified'}`
+              )}
             </Text>
             <Ionicons name="close" size={14} color={theme.secondaryForeground} />
           </Pressable>
@@ -266,7 +281,10 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
 
       {!loading && !loadError && totalCount > 0 ? (
         <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          Menampilkan {visible.length} dari {totalCount} pengguna
+          {pick(
+            `Menampilkan ${visible.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} pengguna`,
+            `Showing ${visible.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} users`
+          )}
         </Text>
       ) : null}
 
@@ -280,9 +298,14 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
               <Ionicons name="people-outline" size={26} color={theme.primary} />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Tidak ada pengguna</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              {pick('Tidak ada pengguna', 'No users found')}
+            </Text>
             <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-              Tidak ada akun yang cocok dengan filter atau pencarian Anda.
+              {pick(
+                'Tidak ada akun yang cocok dengan filter atau pencarian Anda.',
+                'No accounts match your current filter or search.'
+              )}
             </Text>
           </View>
         </Card>
@@ -292,8 +315,11 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
 
   return (
     <Screen
-      title="Pengguna"
-      description="Pantau akun penyedia, mitra penyalur, dan status verifikasinya."
+      title={pick('Pengguna', 'Users')}
+      description={pick(
+        'Pantau akun penyedia, mitra penyalur, dan status verifikasinya.',
+        'Monitor food providers, distribution partners, and their verification status.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
       list={{
         data: visible,
@@ -312,7 +338,9 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                   </Text>
                   <View style={styles.badges}>
                     <View style={[styles.pill, { backgroundColor: theme[role.bg] }]}>
-                      <Text style={[styles.pillText, { color: theme[role.ink] }]}>{role.label}</Text>
+                      <Text style={[styles.pillText, { color: theme[role.ink] }]}>
+                        {roleLabel(user.role, lang)}
+                      </Text>
                     </View>
                     {user.role === 'partner' ? (
                       <View
@@ -333,7 +361,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                             { color: user.is_verified ? theme.freshInk : theme.urgentInk },
                           ]}
                         >
-                          {user.is_verified ? 'Terverifikasi' : 'Menunggu'}
+                          {user.is_verified ? pick('Terverifikasi', 'Verified') : pick('Menunggu', 'Pending')}
                         </Text>
                       </View>
                     ) : null}
@@ -345,7 +373,10 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                 <View style={styles.detailRow}>
                   <Ionicons name="calendar-outline" size={14} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {user.organization_type ?? 'Tanpa jenis'} · Bergabung {formatDate(user.created_at)}
+                    {user.organization_type ? orgTypeLabel(user.organization_type, lang) : pick('Tanpa jenis', 'No type')} · {pick(
+                      `Bergabung ${formatDate(user.created_at, locale)}`,
+                      `Joined ${formatDate(user.created_at, locale)}`
+                    )}
                   </Text>
                 </View>
                 {user.address ? (
@@ -370,14 +401,24 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                     <Pressable
                       onPress={() =>
                         Alert.alert(
-                          user.is_verified ? 'Batalkan verifikasi?' : 'Verifikasi mitra?',
                           user.is_verified
-                            ? `${user.organization_name} tidak lagi dapat mengklaim donasi setelah verifikasi dibatalkan.`
-                            : `${user.organization_name} akan dapat mengklaim donasi setelah diverifikasi.`,
+                            ? pick('Batalkan verifikasi?', 'Revoke verification?')
+                            : pick('Verifikasi mitra?', 'Verify partner?'),
+                          user.is_verified
+                            ? pick(
+                                `${user.organization_name} tidak lagi dapat mengklaim donasi setelah verifikasi dibatalkan.`,
+                                `${user.organization_name} will no longer be able to claim donations after verification is revoked.`
+                              )
+                            : pick(
+                                `${user.organization_name} akan dapat mengklaim donasi setelah diverifikasi.`,
+                                `${user.organization_name} will be able to claim donations once verified.`
+                              ),
                           [
-                            { text: 'Batal', style: 'cancel' },
+                            { text: pick('Batal', 'Cancel'), style: 'cancel' },
                             {
-                              text: user.is_verified ? 'Batalkan verifikasi' : 'Verifikasi',
+                              text: user.is_verified
+                                ? pick('Batalkan verifikasi', 'Revoke verification')
+                                : pick('Verifikasi', 'Verify'),
                               style: user.is_verified ? 'destructive' : 'default',
                               onPress: () => verify(user, !user.is_verified),
                             },
@@ -409,7 +450,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                               { color: user.is_verified ? theme.destructiveInk : theme.primaryForeground },
                             ]}
                           >
-                            {user.is_verified ? 'Cabut verifikasi' : 'Verifikasi'}
+                            {user.is_verified ? pick('Cabut verifikasi', 'Revoke') : pick('Verifikasi', 'Verify')}
                           </Text>
                         </>
                       )}
@@ -420,14 +461,20 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                     <Pressable
                       onPress={() =>
                         Alert.alert(
-                          `Ubah peran ${user.organization_name}?`,
-                          'Pilih peran baru. Akun yang menjadi mitra harus diverifikasi ulang.',
+                          pick(
+                            `Ubah peran ${user.organization_name}?`,
+                            `Change role for ${user.organization_name}?`
+                          ),
+                          pick(
+                            'Pilih peran baru. Akun yang menjadi mitra harus diverifikasi ulang.',
+                            'Choose a new role. Accounts switched to partner must be verified again.'
+                          ),
                           [
-                            { text: 'Batal', style: 'cancel' },
+                            { text: pick('Batal', 'Cancel'), style: 'cancel' },
                             ...(['provider', 'partner', 'admin'] as const)
                               .filter((nextRole) => nextRole !== user.role)
                               .map((nextRole) => ({
-                                text: ROLE[nextRole].label,
+                                text: roleLabel(nextRole, lang),
                                 onPress: () => changeRole(user, nextRole),
                               })),
                           ]
@@ -447,7 +494,7 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
                     >
                       <Ionicons name="swap-horizontal-outline" size={16} color={theme.text} />
                       <Text style={[styles.actionLabel, { color: theme.text }]}>
-                        {busy ? 'Memperbarui…' : 'Ubah peran'}
+                        {busy ? pick('Memperbarui…', 'Updating…') : pick('Ubah peran', 'Change role')}
                       </Text>
                     </Pressable>
                   ) : null}

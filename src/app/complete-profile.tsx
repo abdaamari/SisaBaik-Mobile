@@ -5,23 +5,29 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { accountStyles } from '@/components/account-header';
+import { AppBackground } from '@/components/app-background';
 import { Brand } from '@/components/brand';
 import { Chip, PrimaryButton, TextField } from '@/components/form';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth, type Role } from '@/lib/auth';
+import { orgTypeLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 const OPTIONS = {
   provider: {
-    title: 'Penyedia makanan',
-    text: 'Berbagi makanan berlebih yang masih layak konsumsi.',
+    titleId: 'Penyedia makanan',
+    titleEn: 'Food Provider',
+    textId: 'Berbagi makanan berlebih yang masih layak konsumsi.',
+    textEn: 'Share edible surplus food.',
     icon: 'storefront-outline' as const,
     types: ['Restoran', 'Katering', 'Toko Roti', 'Hotel', 'Kantin'],
   },
   partner: {
-    title: 'Mitra penyalur',
-    text: 'Menjemput dan menyalurkan makanan ke penerima.',
+    titleId: 'Mitra penyalur',
+    titleEn: 'Distribution Partner',
+    textId: 'Menjemput dan menyalurkan makanan ke penerima.',
+    textEn: 'Pick up and distribute food to recipients.',
     icon: 'people-outline' as const,
     types: ['LSM', 'Bank Makanan', 'Yayasan', 'Komunitas'],
   },
@@ -31,6 +37,7 @@ export default function CompleteProfile() {
   const theme = useTheme();
   const router = useRouter();
   const { status, profile, refreshProfile } = useAuth();
+  const { lang, pick } = useLanguage();
   const [role, setRole] = useState<'provider' | 'partner' | null>(null);
   const [organizationName, setOrganizationName] = useState('');
   const [organizationType, setOrganizationType] = useState('');
@@ -47,10 +54,16 @@ export default function CompleteProfile() {
     const cleanName = organizationName.trim();
     const cleanAddress = address.trim();
     const cleanPhone = phone.trim();
-    if (!role) return setError('Pilih peran terlebih dahulu.');
-    if (cleanName.length < 2 || cleanName.length > 150) return setError('Nama organisasi harus 2–150 karakter.');
-    if (cleanAddress.length < 5 || cleanAddress.length > 1000) return setError('Alamat harus 5–1000 karakter.');
-    if (cleanPhone.length > 30 || (cleanPhone && !/^[0-9+\s-]+$/.test(cleanPhone))) return setError('Format nomor telepon tidak valid.');
+    if (!role) return setError(pick('Pilih peran terlebih dahulu.', 'Please select a role first.'));
+    if (cleanName.length < 2 || cleanName.length > 150) {
+      return setError(pick('Nama organisasi harus 2–150 karakter.', 'Organization name must be 2–150 characters.'));
+    }
+    if (cleanAddress.length < 5 || cleanAddress.length > 1000) {
+      return setError(pick('Alamat harus 5–1000 karakter.', 'Address must be 5–1000 characters.'));
+    }
+    if (cleanPhone.length > 30 || (cleanPhone && !/^[0-9+\s-]+$/.test(cleanPhone))) {
+      return setError(pick('Format nomor telepon tidak valid.', 'Invalid phone number format.'));
+    }
 
     setSaving(true);
     setError(null);
@@ -64,11 +77,17 @@ export default function CompleteProfile() {
       } as never);
       if (rpcError) throw rpcError;
       const nextRole = data as Role;
-      if (!['provider', 'partner', 'admin'].includes(nextRole)) throw new Error('Peran akun tidak valid.');
+      if (!['provider', 'partner', 'admin'].includes(nextRole)) {
+        throw new Error(pick('Peran akun tidak valid.', 'Invalid account role.'));
+      }
       await refreshProfile();
       router.replace(ROLE_HOME[nextRole]);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Profil gagal disimpan. Coba lagi.');
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : pick('Profil gagal disimpan. Coba lagi.', 'Failed to save profile. Please try again.')
+      );
     } finally {
       setSaving(false);
     }
@@ -78,6 +97,7 @@ export default function CompleteProfile() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AppBackground />
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.brandRow}>
@@ -85,9 +105,14 @@ export default function CompleteProfile() {
           </View>
 
           <View style={styles.header}>
-            <Text style={[styles.title, { color: theme.text }]}>Lengkapi profil Anda</Text>
+            <Text style={[styles.title, { color: theme.text }]}>
+              {pick('Lengkapi profil Anda', 'Complete your profile')}
+            </Text>
             <Text style={[styles.description, { color: theme.textSecondary }]}>
-              Pilih peran dan isi informasi organisasi untuk mulai menggunakan SisaBaik.
+              {pick(
+                'Pilih peran dan isi informasi organisasi untuk mulai menggunakan SisaBaik.',
+                'Choose your role and enter your organization details to start using SisaBaik.'
+              )}
             </Text>
           </View>
 
@@ -97,7 +122,9 @@ export default function CompleteProfile() {
               <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.stepText, { color: theme.primary }]}>1</Text>
               </View>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Saya mendaftar sebagai</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {pick('Saya mendaftar sebagai', 'I am registering as')}
+              </Text>
             </View>
 
             <View style={styles.roles}>
@@ -131,8 +158,12 @@ export default function CompleteProfile() {
                       />
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={[styles.roleTitle, { color: theme.text }]}>{opt.title}</Text>
-                      <Text style={[styles.roleDesc, { color: theme.textSecondary }]}>{opt.text}</Text>
+                      <Text style={[styles.roleTitle, { color: theme.text }]}>
+                        {pick(opt.titleId, opt.titleEn)}
+                      </Text>
+                      <Text style={[styles.roleDesc, { color: theme.textSecondary }]}>
+                        {pick(opt.textId, opt.textEn)}
+                      </Text>
                     </View>
                     <Ionicons
                       name={selected ? 'checkmark-circle' : 'ellipse-outline'}
@@ -151,25 +182,29 @@ export default function CompleteProfile() {
               <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.stepText, { color: theme.primary }]}>2</Text>
               </View>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Detail organisasi</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {pick('Detail organisasi', 'Organization details')}
+              </Text>
             </View>
 
             <TextField
-              label="Nama organisasi"
+              label={pick('Nama organisasi', 'Organization name')}
               value={organizationName}
               onChangeText={setOrganizationName}
-              placeholder="Contoh: Dapur Sejahtera"
+              placeholder={pick('Contoh: Dapur Sejahtera', 'e.g. Sejahtera Kitchen')}
               maxLength={150}
               autoComplete="organization"
             />
             {role ? (
               <View style={styles.field}>
-                <Text style={[styles.label, { color: theme.text }]}>Jenis organisasi (opsional)</Text>
+                <Text style={[styles.label, { color: theme.text }]}>
+                  {pick('Jenis organisasi (opsional)', 'Organization type (optional)')}
+                </Text>
                 <View style={styles.chips}>
                   {roleOptions.map((item) => (
                     <Chip
                       key={item}
-                      label={item}
+                      label={orgTypeLabel(item, lang)}
                       selected={organizationType === item}
                       onPress={() => setOrganizationType(item)}
                     />
@@ -178,7 +213,7 @@ export default function CompleteProfile() {
               </View>
             ) : null}
             <TextField
-              label="Nomor telepon (opsional)"
+              label={pick('Nomor telepon (opsional)', 'Phone number (optional)')}
               value={phone}
               onChangeText={setPhone}
               placeholder="+62 812-3456-7890"
@@ -187,10 +222,10 @@ export default function CompleteProfile() {
               autoComplete="tel"
             />
             <TextField
-              label="Alamat lengkap"
+              label={pick('Alamat lengkap', 'Full address')}
               value={address}
               onChangeText={setAddress}
-              placeholder="Jl. Contoh No. 123, Kota"
+              placeholder={pick('Jl. Contoh No. 123, Kota', '123 Example St, City')}
               maxLength={1000}
               autoComplete="street-address"
               multiline
@@ -200,7 +235,10 @@ export default function CompleteProfile() {
           <View style={[styles.noteBox, { backgroundColor: theme.secondary }]}>
             <Ionicons name="information-circle-outline" size={18} color={theme.primary} />
             <Text style={[styles.noteText, { color: theme.secondaryForeground }]}>
-              Akun mitra penyalur perlu diverifikasi admin sebelum dapat mengklaim donasi.
+              {pick(
+                'Akun mitra penyalur perlu diverifikasi admin sebelum dapat mengklaim donasi.',
+                'Distribution partner accounts require admin verification before claiming donations.'
+              )}
             </Text>
           </View>
 
@@ -213,7 +251,7 @@ export default function CompleteProfile() {
             </View>
           ) : null}
 
-          <PrimaryButton label="Simpan dan lanjutkan" onPress={submit} loading={saving} />
+          <PrimaryButton label={pick('Simpan dan lanjutkan', 'Save and continue')} onPress={submit} loading={saving} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { Pagination } from '@/components/pagination';
@@ -9,26 +9,27 @@ import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { notificationDestination } from '@/lib/mobile-push';
 import { useNotifications, type Notification } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatTime(value: string) {
-  return dateTimeFormat.format(new Date(value));
-}
-
 function notificationVisual(n: Notification): { icon: keyof typeof Ionicons.glyphMap; tone: 'primary' | 'fresh' | 'soon' } {
   const text = `${n.type ?? ''} ${n.title ?? ''}`.toLowerCase();
-  if (text.includes('chat') || text.includes('pesan')) return { icon: 'chatbubble-ellipses-outline', tone: 'primary' };
-  if (text.includes('reward') || text.includes('hadiah') || text.includes('poin')) return { icon: 'gift-outline', tone: 'soon' };
-  if (text.includes('order') || text.includes('pesanan') || text.includes('klaim') || text.includes('donasi')) {
+  if (text.includes('chat') || text.includes('pesan') || text.includes('message')) {
+    return { icon: 'chatbubble-ellipses-outline', tone: 'primary' };
+  }
+  if (text.includes('reward') || text.includes('hadiah') || text.includes('poin') || text.includes('point')) {
+    return { icon: 'gift-outline', tone: 'soon' };
+  }
+  if (
+    text.includes('order') ||
+    text.includes('pesanan') ||
+    text.includes('klaim') ||
+    text.includes('claim') ||
+    text.includes('donasi') ||
+    text.includes('donation')
+  ) {
     return { icon: 'basket-outline', tone: 'fresh' };
   }
   return { icon: 'notifications-outline', tone: 'primary' };
@@ -37,10 +38,22 @@ function notificationVisual(n: Notification): { icon: keyof typeof Ionicons.glyp
 export default function Notifications() {
   const { session, profile, status } = useAuth();
   const { markRead, unreadCount } = useNotifications();
+  const { locale, pick } = useLanguage();
   const theme = useTheme();
   const router = useRouter();
   const [page, setPage] = useState(1);
   const userId = session?.user.id;
+
+  const dateTimeFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [locale]
+  );
 
   const { data, loading, refreshing, error, refresh } = useLoad(
     useCallback(
@@ -73,14 +86,24 @@ export default function Notifications() {
       if (destination) router.push(destination);
       else await refresh();
     } catch (cause) {
-      Alert.alert('Notifikasi gagal dibuka', cause instanceof Error ? cause.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Notifikasi gagal dibuka', 'Failed to open notification'),
+        cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
+      );
     }
   };
 
   return (
     <Screen
-      title="Notifikasi"
-      description={unreadCount > 0 ? `${unreadCount} notifikasi belum dibaca.` : 'Semua notifikasi sudah terbaca.'}
+      title={pick('Notifikasi', 'Notifications')}
+      description={
+        unreadCount > 0
+          ? pick(
+              `${unreadCount} notifikasi belum dibaca.`,
+              `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}.`
+            )
+          : pick('Semua notifikasi sudah terbaca.', 'All notifications have been read.')
+      }
       back
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} />}
       list={{
@@ -131,7 +154,9 @@ export default function Notifications() {
                       {!n.read ? <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} /> : null}
                     </View>
                     <Text style={[styles.message, { color: theme.textSecondary }]}>{n.message}</Text>
-                    <Text style={[styles.time, { color: theme.textSecondary }]}>{formatTime(n.created_at)}</Text>
+                    <Text style={[styles.time, { color: theme.textSecondary }]}>
+                      {dateTimeFormat.format(new Date(n.created_at))}
+                    </Text>
                   </View>
                 </View>
               </Card>
@@ -149,7 +174,10 @@ export default function Notifications() {
               await markRead();
               await refresh();
             } catch {
-              Alert.alert('Gagal', 'Notifikasi belum ditandai dibaca.');
+              Alert.alert(
+                pick('Gagal', 'Failed'),
+                pick('Notifikasi belum ditandai dibaca.', 'Notifications could not be marked as read.')
+              );
             }
           }}
           style={({ pressed }) => [
@@ -158,7 +186,9 @@ export default function Notifications() {
           ]}
         >
           <Ionicons name="checkmark-done-outline" size={17} color={theme.primary} />
-          <Text style={[styles.markAllText, { color: theme.primary }]}>Tandai semua dibaca</Text>
+          <Text style={[styles.markAllText, { color: theme.primary }]}>
+            {pick('Tandai semua dibaca', 'Mark all as read')}
+          </Text>
         </Pressable>
       ) : null}
 
@@ -174,9 +204,14 @@ export default function Notifications() {
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
               <Ionicons name="notifications-off-outline" size={26} color={theme.primary} />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada notifikasi</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              {pick('Belum ada notifikasi', 'No notifications yet')}
+            </Text>
             <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-              Pembaruan donasi, pesanan, hadiah, dan pesan baru akan muncul di sini.
+              {pick(
+                'Pembaruan donasi, pesanan, hadiah, dan pesan baru akan muncul di sini.',
+                'Updates about donations, orders, rewards, and new messages will appear here.'
+              )}
             </Text>
           </View>
         </Card>

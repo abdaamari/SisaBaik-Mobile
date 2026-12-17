@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
+import { DonationsMap, distanceKm, formatDistance } from '@/components/donations-map';
 import { Chip as FilterChip, SearchField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
 import { Pagination } from '@/components/pagination';
@@ -24,6 +26,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { DONATION_CATEGORIES } from '@/lib/donations';
 import { canClaimDonation, searchFilter } from '@/lib/feature-rules';
+import { hapticSelection } from '@/lib/haptics';
+import { categoryLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type AvailableDonation = {
@@ -35,11 +39,14 @@ type AvailableDonation = {
   expiry_time: string;
   pickup_address: string;
   image_url: string | null;
+  latitude: number | null;
+  longitude: number | null;
   profiles: { organization_name: string } | null;
 };
 
 export default function PartnerDonations() {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const toast = useToast();
   const { profile } = useAuth();
 
@@ -50,8 +57,28 @@ export default function PartnerDonations() {
   const [category, setCategory] = useState('Semua');
   const [sort, setSort] = useState<'urgent' | 'newest'>('urgent');
   const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [page, setPage] = useState(1);
   const router = useRouter();
+
+  useEffect(() => {
+    let active = true;
+    const readCachedLocation = async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== 'granted') return;
+        const last = await Location.getLastKnownPositionAsync({ maxAge: 900_000 });
+        if (active && last) {
+          setUserLocation({ latitude: last.coords.latitude, longitude: last.coords.longitude });
+        }
+      } catch {
+        // Lokasi bersifat opsional untuk estimasi jarak.
+      }
+    };
+    void readCachedLocation();
+    return () => { active = false; };
+  }, []);
 
   const { data, loading, refreshing, error: loadError, refresh: load } = useLoad(
     useCallback(
@@ -59,7 +86,7 @@ export default function PartnerDonations() {
         let query = supabase
           .from('donations')
           .select(
-            'id, food_name, category, quantity, unit, expiry_time, pickup_address, image_url, profiles!donations_provider_id_fkey(organization_name), matching_provider:profiles!donations_provider_id_fkey()',
+            'id, food_name, category, quantity, unit, expiry_time, pickup_address, image_url, latitude, longitude, profiles!donations_provider_id_fkey(organization_name), matching_provider:profiles!donations_provider_id_fkey()',
             { count: 'exact' }
           )
           .eq('status', 'available')
@@ -94,7 +121,13 @@ export default function PartnerDonations() {
 
   const claim = async (donation: AvailableDonation) => {
     if (claimingId || !canClaimDonation('available', donation.expiry_time, !!profile?.is_verified)) {
-      Alert.alert('Donasi belum dapat diklaim', 'Pastikan akun terverifikasi dan donasi belum kedaluwarsa.');
+      Alert.alert(
+        pick('Donasi belum dapat diklaim', 'Cannot claim donation'),
+        pick(
+          'Pastikan akun terverifikasi dan donasi belum kedaluwarsa.',
+          'Make sure your account is verified and the donation has not expired.'
+        )
+      );
       return;
     }
     setClaimingId(donation.id);
@@ -104,13 +137,24 @@ export default function PartnerDonations() {
       });
       const result = data as { success: boolean; error?: string } | null;
       if (error) throw error;
-      if (!result?.success) throw new Error(result?.error ?? 'Gagal mengklaim donasi');
+      if (!result?.success) {
+        throw new Error(result?.error ?? pick('Gagal mengklaim donasi', 'Failed to claim donation'));
+      }
 
       setClaimTarget(null);
-      toast.show({ title: 'Donasi berhasil diklaim', message: 'Pantau penjemputannya di menu Pesanan saya.' });
+      toast.show({
+        title: pick('Donasi berhasil diklaim', 'Donation claimed'),
+        message: pick(
+          'Pantau penjemputannya di menu Pesanan saya.',
+          'Track your pickup in My orders.'
+        ),
+      });
       router.push('/partner/orders');
     } catch (error) {
-      Alert.alert('Gagal mengklaim', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal mengklaim', 'Claim failed'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setClaimingId(null);
     }
@@ -125,7 +169,10 @@ export default function PartnerDonations() {
       if (error) throw error;
       router.push(`/partner/messages?thread=${encodeURIComponent(String(threadId))}`);
     } catch (error) {
-      Alert.alert('Chat belum bisa dibuka', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Chat belum bisa dibuka', 'Unable to open chat'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setChatId(null);
     }
@@ -139,9 +186,14 @@ export default function PartnerDonations() {
             <Ionicons name="shield-half-outline" size={20} color={theme.soonInk} />
           </View>
           <View style={styles.noticeCopy}>
-            <Text style={[styles.noticeTitle, { color: theme.soonInk }]}>Akun belum diverifikasi</Text>
+            <Text style={[styles.noticeTitle, { color: theme.soonInk }]}>
+              {pick('Akun belum diverifikasi', 'Account not verified')}
+            </Text>
             <Text style={[styles.notice, { color: theme.soonInk }]}>
-              Anda bisa melihat donasi, tetapi baru bisa mengklaim setelah admin menyetujui akun.
+              {pick(
+                'Anda bisa melihat donasi, tetapi baru bisa mengklaim setelah admin menyetujui akun.',
+                'You can browse donations, but you can only claim once an admin approves your account.'
+              )}
             </Text>
           </View>
         </View>
@@ -150,16 +202,19 @@ export default function PartnerDonations() {
       <View style={styles.searchRow}>
         <View style={styles.searchFlex}>
           <SearchField
-            label="Cari makanan, penyedia, atau alamat"
+            label={pick('Cari makanan, penyedia, atau alamat', 'Search food, provider, or address')}
             value={search}
             onSearch={value => { setSearch(value); setPage(1); }}
-            placeholder="Cari makanan, penyedia, alamat..."
+            placeholder={pick('Cari makanan, penyedia, alamat...', 'Search food, provider, address...')}
           />
         </View>
         <Pressable
           onPress={() => setShowFilters(open => !open)}
           accessibilityRole="button"
-          accessibilityLabel={`Filter kategori dan urutan${activeFilterCount ? `, ${activeFilterCount} aktif` : ''}`}
+          accessibilityLabel={pick(
+            `Filter kategori dan urutan${activeFilterCount ? `, ${activeFilterCount} aktif` : ''}`,
+            `Category and sort filters${activeFilterCount ? `, ${activeFilterCount} active` : ''}`
+          )}
           accessibilityState={{ expanded: showFilters }}
           style={({ pressed }) => [
             styles.filterToggle,
@@ -189,11 +244,13 @@ export default function PartnerDonations() {
         <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <View style={styles.filterHeader}>
             <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
-              KATEGORI MAKANAN
+              {pick('KATEGORI MAKANAN', 'FOOD CATEGORY')}
             </Text>
             {activeFilterCount > 0 ? (
               <Pressable onPress={resetFilters} accessibilityRole="button">
-                <Text style={[styles.resetText, { color: theme.primary }]}>Reset</Text>
+                <Text style={[styles.resetText, { color: theme.primary }]}>
+                  {pick('Reset', 'Reset')}
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -201,7 +258,7 @@ export default function PartnerDonations() {
             {['Semua', ...DONATION_CATEGORIES].map((item) => (
               <FilterChip
                 key={item}
-                label={item}
+                label={item === 'Semua' ? pick('Semua', 'All') : categoryLabel(item, lang)}
                 selected={category === item}
                 onPress={() => { setCategory(item); setPage(1); }}
               />
@@ -210,12 +267,14 @@ export default function PartnerDonations() {
 
           <View style={[styles.filterDivider, { backgroundColor: theme.border }]} />
 
-          <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>URUTKAN</Text>
+          <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
+            {pick('URUTKAN', 'SORT BY')}
+          </Text>
           <View style={[styles.sortSegment, { backgroundColor: theme.muted, borderColor: theme.border }]}>
             {(
               [
-                { value: 'urgent', label: 'Paling mendesak', icon: 'flame-outline' },
-                { value: 'newest', label: 'Terbaru', icon: 'time-outline' },
+                { value: 'urgent', label: pick('Paling mendesak', 'Most urgent'), icon: 'flame-outline' },
+                { value: 'newest', label: pick('Terbaru', 'Newest'), icon: 'time-outline' },
               ] as const
             ).map(item => {
               const active = sort === item.value;
@@ -256,7 +315,10 @@ export default function PartnerDonations() {
               style={[styles.activeTag, { backgroundColor: theme.secondary }]}
             >
               <Text style={[styles.activeTagText, { color: theme.secondaryForeground }]}>
-                Kategori: {category}
+                {pick(
+                  `Kategori: ${categoryLabel(category, lang)}`,
+                  `Category: ${categoryLabel(category, lang)}`
+                )}
               </Text>
               <Ionicons name="close" size={14} color={theme.secondaryForeground} />
             </Pressable>
@@ -268,7 +330,7 @@ export default function PartnerDonations() {
               style={[styles.activeTag, { backgroundColor: theme.secondary }]}
             >
               <Text style={[styles.activeTagText, { color: theme.secondaryForeground }]}>
-                Urutkan: Terbaru
+                {pick('Urutkan: Terbaru', 'Sort: Newest')}
               </Text>
               <Ionicons name="close" size={14} color={theme.secondaryForeground} />
             </Pressable>
@@ -276,10 +338,49 @@ export default function PartnerDonations() {
         </View>
       ) : null}
 
-      {!loading && !loadError && totalCount > 0 ? (
+      <View style={[styles.viewToggleBar, { backgroundColor: theme.muted, borderColor: theme.border }]}>
+        {(
+          [
+            { key: 'list', label: pick('Daftar', 'List'), icon: 'list-outline' },
+            { key: 'map', label: pick('Peta terdekat', 'Nearby map'), icon: 'map-outline' },
+          ] as const
+        ).map((tab) => {
+          const active = viewMode === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => {
+                hapticSelection();
+                setViewMode(tab.key);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              style={[styles.viewToggleBtn, active && { backgroundColor: theme.card }]}
+            >
+              <Ionicons name={tab.icon} size={16} color={active ? theme.primary : theme.textSecondary} />
+              <Text style={[styles.viewToggleLabel, { color: active ? theme.primary : theme.textSecondary }]}>
+                {tab.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {!loading && !loadError && totalCount > 0 && viewMode === 'list' ? (
         <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          Menampilkan {visibleDonations.length} dari {totalCount} donasi tersedia
+          {pick(
+            `Menampilkan ${visibleDonations.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} donasi tersedia`,
+            `Showing ${visibleDonations.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} available donations`
+          )}
         </Text>
+      ) : null}
+
+      {!loading && !loadError && viewMode === 'map' && visibleDonations.length > 0 ? (
+        <DonationsMap
+          donations={visibleDonations}
+          userLocation={userLocation}
+          onSelectDonation={(id) => router.push(`/partner/donation/${id}`)}
+        />
       ) : null}
 
       {loading && !refreshing ? (
@@ -287,7 +388,10 @@ export default function PartnerDonations() {
       ) : loadError ? (
         <Card>
           <Text style={[styles.empty, { color: theme.textSecondary }]}>
-            Donasi gagal dimuat. Tarik layar untuk mencoba lagi.
+            {pick(
+              'Donasi gagal dimuat. Tarik layar untuk mencoba lagi.',
+              'Failed to load donations. Pull down to try again.'
+            )}
           </Text>
         </Card>
       ) : totalCount === 0 ? (
@@ -297,19 +401,30 @@ export default function PartnerDonations() {
               <Ionicons name="basket-outline" size={26} color={theme.primary} />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>
-              {search || category !== 'Semua' ? 'Tidak ada donasi yang cocok' : 'Belum ada donasi tersedia'}
+              {search || category !== 'Semua'
+                ? pick('Tidak ada donasi yang cocok', 'No matching donations')
+                : pick('Belum ada donasi tersedia', 'No donations available yet')}
             </Text>
             <Text style={[styles.empty, { color: theme.textSecondary }]}>
               {search || category !== 'Semua'
-                ? 'Coba kata kunci lain atau ubah filter kategori.'
-                : 'Tarik ke bawah untuk memuat ulang daftar donasi terbaru.'}
+                ? pick(
+                    'Coba kata kunci lain atau ubah filter kategori.',
+                    'Try another keyword or change the category filter.'
+                  )
+                : pick(
+                    'Tarik ke bawah untuk memuat ulang daftar donasi terbaru.',
+                    'Pull down to refresh the latest donations.'
+                  )}
             </Text>
           </View>
         </Card>
       ) : visibleDonations.length === 0 ? (
         <Card>
           <Text style={[styles.empty, { color: theme.textSecondary }]}>
-            Tidak ada donasi yang cocok di halaman ini.
+            {pick(
+              'Tidak ada donasi yang cocok di halaman ini.',
+              'No matching donations on this page.'
+            )}
           </Text>
         </Card>
       ) : null}
@@ -318,14 +433,29 @@ export default function PartnerDonations() {
 
   return (
     <Screen
-      title="Donasi tersedia"
-      description="Pilih makanan segar yang bisa Anda jemput sebelum batas konsumsi."
+      title={pick('Donasi tersedia', 'Available donations')}
+      description={pick(
+        'Pilih makanan segar yang bisa Anda jemput sebelum batas konsumsi.',
+        'Pick fresh surplus food you can collect before its best-before time.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
-      list={{
+      list={
+        viewMode === 'map'
+          ? undefined
+          : {
         data: visibleDonations,
         renderItem: ({ item: donation }) => {
           const busy = claimingId === donation.id;
           const canAct = !!profile?.is_verified;
+          const distLabel =
+            userLocation && donation.latitude !== null && donation.longitude !== null
+              ? formatDistance(
+                  distanceKm(userLocation, {
+                    latitude: donation.latitude,
+                    longitude: donation.longitude,
+                  })
+                )
+              : null;
           return (
             <Card key={donation.id} style={styles.donationCard}>
               <Pressable
@@ -357,21 +487,29 @@ export default function PartnerDonations() {
                   <View style={styles.providerRow}>
                     <Ionicons name="storefront-outline" size={13.5} color={theme.primary} />
                     <Text style={[styles.providerText, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {donation.profiles?.organization_name ?? 'Penyedia'}
+                      {donation.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
                     </Text>
                   </View>
 
                   <View style={styles.cardPillsRow}>
                     <View style={[styles.infoPill, { backgroundColor: theme.secondary }]}>
                       <Text style={[styles.infoPillText, { color: theme.secondaryForeground }]}>
-                        {donation.category}
+                        {categoryLabel(donation.category, lang)}
                       </Text>
                     </View>
                     <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
                       <Text style={[styles.infoPillText, { color: theme.text }]}>
-                        {donation.quantity} {donation.unit}
+                        {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
                       </Text>
                     </View>
+                    {distLabel ? (
+                      <View style={[styles.distPill, { backgroundColor: theme.freshSoft }]}>
+                        <Ionicons name="navigate" size={11} color={theme.freshInk} />
+                        <Text style={[styles.distPillText, { color: theme.freshInk }]}>
+                          {distLabel}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <View style={styles.addressRow}>
@@ -404,7 +542,9 @@ export default function PartnerDonations() {
                     ) : (
                       <>
                         <Ionicons name="chatbubble-ellipses-outline" size={16} color={theme.primary} />
-                        <Text style={[styles.actionLabel, { color: theme.primary }]}>Hubungi</Text>
+                        <Text style={[styles.actionLabel, { color: theme.primary }]}>
+                          {pick('Hubungi', 'Contact')}
+                        </Text>
                       </>
                     )}
                   </Pressable>
@@ -437,7 +577,7 @@ export default function PartnerDonations() {
                             { color: !canAct ? theme.textSecondary : theme.primaryForeground },
                           ]}
                         >
-                          Klaim
+                          {pick('Klaim', 'Claim')}
                         </Text>
                       </>
                     )}
@@ -450,7 +590,8 @@ export default function PartnerDonations() {
         ListFooterComponent: (!loading || refreshing) && !loadError
           ? <Pagination page={page} size={PAGE_SIZE} total={totalCount} onChange={setPage} />
           : undefined,
-      }}
+      }
+      }
     >
       {filters}
 
@@ -458,22 +599,34 @@ export default function PartnerDonations() {
         visible={claimTarget !== null}
         tone="primary"
         icon="bag-check-outline"
-        title="Klaim donasi ini?"
+        title={pick('Klaim donasi ini?', 'Claim this donation?')}
         subtitle={
           claimTarget
-            ? `${claimTarget.food_name} · ${claimTarget.quantity} ${claimTarget.unit}`
+            ? `${claimTarget.food_name} · ${claimTarget.quantity.toLocaleString(locale)} ${unitLabel(claimTarget.unit, lang)}`
             : undefined
         }
         bullets={
           claimTarget
             ? [
-                { icon: 'location-outline', text: `Lokasi jemput: ${claimTarget.pickup_address}` },
-                { icon: 'time-outline', text: 'Segera jemput makanan sebelum batas layak konsumsi berakhir.' },
+                {
+                  icon: 'location-outline',
+                  text: pick(
+                    `Lokasi jemput: ${claimTarget.pickup_address}`,
+                    `Pickup location: ${claimTarget.pickup_address}`
+                  ),
+                },
+                {
+                  icon: 'time-outline',
+                  text: pick(
+                    'Segera jemput makanan sebelum batas layak konsumsi berakhir.',
+                    'Pick up the food promptly before the best-before time expires.'
+                  ),
+                },
               ]
             : undefined
         }
-        confirmLabel="Ya, klaim donasi"
-        cancelLabel="Batal"
+        confirmLabel={pick('Ya, klaim donasi', 'Yes, claim donation')}
+        cancelLabel={pick('Batal', 'Cancel')}
         loading={claimingId !== null}
         onConfirm={() => {
           if (claimTarget) void claim(claimTarget);
@@ -555,6 +708,19 @@ const styles = StyleSheet.create({
   },
   activeTagText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
   resultMeta: { fontFamily: jakartaFont('semibold'), fontSize: 12.5, marginBottom: -4 },
+  viewToggleBar: { flexDirection: 'row', padding: 4, borderRadius: 14, borderWidth: 1, gap: 4 },
+  viewToggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  viewToggleLabel: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  distPill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  distPillText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
 
   donationCard: { padding: 15, gap: 12 },
   cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },

@@ -6,9 +6,11 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, S
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountHeader, accountStyles } from '@/components/account-header';
+import { AppBackground } from '@/components/app-background';
 import { PrimaryButton, TextField } from '@/components/form';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type RecoveryStatus = 'checking' | 'ready' | 'invalid';
@@ -16,6 +18,7 @@ type RecoveryStatus = 'checking' | 'ready' | 'invalid';
 export default function ResetPassword() {
   const theme = useTheme();
   const router = useRouter();
+  const { pick } = useLanguage();
   const url = Linking.useLinkingURL();
   const [status, setStatus] = useState<RecoveryStatus>('checking');
   const [password, setPassword] = useState('');
@@ -66,11 +69,11 @@ export default function ResetPassword() {
 
   const savePassword = async () => {
     if (password.length < 8) {
-      setError('Password minimal 8 karakter.');
+      setError(pick('Password minimal 8 karakter.', 'Password must be at least 8 characters.'));
       return;
     }
     if (password !== confirmation) {
-      setError('Konfirmasi password tidak cocok.');
+      setError(pick('Konfirmasi password tidak cocok.', 'Password confirmation does not match.'));
       return;
     }
 
@@ -89,11 +92,17 @@ export default function ResetPassword() {
       } catch {
         // Password is already updated, so continue to login if session cleanup fails.
       }
-      Alert.alert('Password diperbarui', 'Silakan masuk dengan password baru.', [
-        { text: 'Masuk', onPress: () => router.replace('/login') },
-      ]);
+      Alert.alert(
+        pick('Password diperbarui', 'Password updated'),
+        pick('Silakan masuk dengan password baru.', 'Please sign in with your new password.'),
+        [{ text: pick('Masuk', 'Sign In'), onPress: () => router.replace('/login') }]
+      );
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Password belum dapat diperbarui. Coba lagi.');
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : pick('Password belum dapat diperbarui. Coba lagi.', 'Could not update password. Please try again.')
+      );
     } finally {
       setSaving(false);
     }
@@ -101,6 +110,7 @@ export default function ResetPassword() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AppBackground />
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <AccountHeader fallback="/login" />
@@ -108,46 +118,65 @@ export default function ResetPassword() {
           {status === 'checking' ? (
             <View style={styles.center}>
               <ActivityIndicator color={theme.primary} />
-              <Text style={[styles.description, { color: theme.textSecondary }]}>Memeriksa tautan reset…</Text>
+              <Text style={[styles.description, { color: theme.textSecondary }]}>
+                {pick('Memeriksa tautan reset…', 'Verifying reset link…')}
+              </Text>
             </View>
           ) : status === 'invalid' ? (
             <View style={[styles.authCard, styles.centeredCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
               <View style={[styles.mark, { backgroundColor: theme.urgentSoft }]}>
                 <Ionicons name="link-outline" size={28} color={theme.urgentInk} />
               </View>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>Tautan reset tidak valid</Text>
+              <Text style={[styles.cardTitle, { color: theme.text }]}>
+                {pick('Tautan reset tidak valid', 'Invalid reset link')}
+              </Text>
               <Text style={[styles.cardBody, { color: theme.textSecondary }]}>
-                Tautan mungkin kedaluwarsa atau sudah digunakan. Minta tautan baru untuk melanjutkan.
+                {pick(
+                  'Tautan mungkin kedaluwarsa atau sudah digunakan. Minta tautan baru untuk melanjutkan.',
+                  'The link may have expired or already been used. Request a new link to continue.'
+                )}
               </Text>
               <View style={styles.fullWidth}>
-                <PrimaryButton label="Minta tautan reset baru" onPress={() => router.replace('/forgot-password')} />
-                <PrimaryButton label="Kembali ke login" variant="outline" onPress={() => router.replace('/login')} />
+                <PrimaryButton
+                  label={pick('Minta tautan reset baru', 'Request new reset link')}
+                  onPress={() => router.replace('/forgot-password')}
+                />
+                <PrimaryButton
+                  label={pick('Kembali ke login', 'Back to sign in')}
+                  variant="outline"
+                  onPress={() => router.replace('/login')}
+                />
               </View>
             </View>
           ) : (
             <>
               <View style={styles.header}>
-                <Text style={[accountStyles.title, { color: theme.text }]}>Buat password baru</Text>
+                <Text style={[accountStyles.title, { color: theme.text }]}>
+                  {pick('Buat password baru', 'Create new password')}
+                </Text>
                 <Text style={[styles.description, { color: theme.textSecondary }]}>
-                  Gunakan password baru dengan minimal 8 karakter.
+                  {pick(
+                    'Gunakan password baru dengan minimal 8 karakter.',
+                    'Use a new password with at least 8 characters.'
+                  )}
                 </Text>
               </View>
 
               <View style={[styles.authCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
                 <TextField
-                  label="Password baru"
+                  label={pick('Password baru', 'New password')}
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="Minimal 8 karakter"
+                  placeholder={pick('Minimal 8 karakter', 'At least 8 characters')}
                   autoComplete="new-password"
                   textContentType="newPassword"
                   secureTextEntry
                 />
                 <TextField
-                  label="Konfirmasi password baru"
+                  label={pick('Konfirmasi password baru', 'Confirm new password')}
                   value={confirmation}
                   onChangeText={setConfirmation}
-                  placeholder="Ulangi password baru"
+                  placeholder={pick('Ulangi password baru', 'Re-enter new password')}
                   autoComplete="new-password"
                   textContentType="newPassword"
                   secureTextEntry
@@ -160,7 +189,7 @@ export default function ResetPassword() {
                     </Text>
                   </View>
                 ) : null}
-                <PrimaryButton label="Simpan password baru" onPress={savePassword} loading={saving} />
+                <PrimaryButton label={pick('Simpan password baru', 'Save new password')} onPress={savePassword} loading={saving} />
               </View>
             </>
           )}

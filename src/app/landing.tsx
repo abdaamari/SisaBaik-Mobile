@@ -5,20 +5,24 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import Animated, { useAnimatedScrollHandler, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { DonationGallery, MealArt, Steps } from '@/components/beranda';
 import { Brand } from '@/components/brand';
 import { jakartaFont } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 
-const links = ['Beranda', 'Donasi', 'Cara Kerja', 'Dampak'];
+const LINK_KEYS = ['home', 'donations', 'how', 'impact'] as const;
 
 export default function Landing() {
   const theme = useTheme();
+  const isDark = useColorScheme() === 'dark';
   const router = useRouter();
   const { status, profile } = useAuth();
+  const { pick } = useLanguage();
   const { width } = useWindowDimensions();
   const scroll = useRef<Animated.ScrollView>(null);
   const offsets = useSharedValue([0, Infinity, Infinity, Infinity]);
@@ -52,9 +56,15 @@ export default function Landing() {
     const y = offsets.get()[index];
     if (Number.isFinite(y)) scroll.current?.scrollTo({ y, animated: !reducedMotion });
   };
+  const links = [
+    pick('Beranda', 'Home'),
+    pick('Donasi', 'Donations'),
+    pick('Cara Kerja', 'How It Works'),
+    pick('Dampak', 'Impact'),
+  ];
   const navigation = links.map((link, i) => (
     <Pressable
-      key={link}
+      key={LINK_KEYS[i]}
       accessibilityRole="link"
       accessibilityState={{ selected: active === i }}
       onPress={() => jumpTo(i)}
@@ -76,7 +86,9 @@ export default function Landing() {
         styles.cta, !wide && styles.compact, { backgroundColor: theme.primary, opacity: pressed ? 0.8 : hovered ? 0.92 : 1 },
       ]}
     >
-      <Text style={[styles.ctaLabel, { color: theme.primaryForeground }]}>Daftar Gratis</Text>
+      <Text style={[styles.ctaLabel, { color: theme.primaryForeground }]}>
+        {pick('Daftar Gratis', 'Sign Up Free')}
+      </Text>
       {width >= 360 ? <Ionicons name="arrow-forward" size={20} color={theme.primaryForeground} /> : null}
     </Pressable>
   );
@@ -85,7 +97,7 @@ export default function Landing() {
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <View style={[container, styles.between, { minHeight: wide ? 84 : 70 }]}>
-          <Pressable accessibilityRole="link" accessibilityLabel="SisaBaik, beranda" onPress={() => jumpTo(0)}>
+          <Pressable accessibilityRole="link" accessibilityLabel={pick('SisaBaik, beranda', 'SisaBaik, home')} onPress={() => jumpTo(0)}>
             <Brand />
           </Pressable>
           {wide ? <View style={styles.links}>{navigation}</View> : null}
@@ -97,13 +109,15 @@ export default function Landing() {
                 styles.login, !wide && { paddingHorizontal: 15 }, { backgroundColor: theme.primary, opacity: pressed || hovered ? 0.84 : 1 },
               ]}
             >
-              <Text style={[styles.loginLabel, { color: theme.primaryForeground }]}>Masuk</Text>
+              <Text style={[styles.loginLabel, { color: theme.primaryForeground }]}>
+                {pick('Masuk', 'Sign In')}
+              </Text>
               {wide ? <Ionicons name="arrow-forward" size={18} color={theme.primaryForeground} /> : null}
             </Pressable>
             {!wide ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Menu navigasi"
+                accessibilityLabel={pick('Menu navigasi', 'Navigation menu')}
                 accessibilityState={{ expanded: menu }}
                 onPress={() => setMenu(!menu)}
                 style={styles.menu}
@@ -125,21 +139,28 @@ export default function Landing() {
           <View style={[styles.copy, wide && styles.copyWide]}>
             <View style={[styles.eyebrow, { backgroundColor: theme.secondary }]}>
               <Ionicons name="leaf" size={16} color={theme.primary} />
-              <Text style={[styles.eyebrowLabel, { color: theme.secondaryForeground }]}>Platform Berbagi Makanan</Text>
+              <Text style={[styles.eyebrowLabel, { color: theme.secondaryForeground }]}>
+                {pick('Platform Berbagi Makanan', 'Food Sharing Platform')}
+              </Text>
             </View>
             <View>
               <Text
                 accessibilityRole="header"
                 style={[styles.title, { color: theme.foreground, fontSize: titleSize, lineHeight: titleSize * 1.16, letterSpacing: -titleSize * 0.043 }]}
               >
-                Jangan buang{'\n'}yang <Text style={{ color: theme.primary }}>masih baik.</Text>
+                {pick('Jangan buang', "Don't waste")}{'\n'}
+                {pick('yang ', "what's ")}
+                <Text style={{ color: theme.primary }}>{pick('masih baik.', 'still good.')}</Text>
               </Text>
               <Svg width="65%" height={titleSize * 0.25} viewBox="0 0 280 16" preserveAspectRatio="none" style={styles.swoosh}>
                 <Path fill="#FFBD40" d="M1 14C35 0 207 -6 277 10Q283 14 272 13C192 7 83 8 3 16Q-2 16 1 14Z" />
               </Svg>
             </View>
             <Text style={[styles.description, { color: theme.textSecondary }, wide && styles.descriptionWide]}>
-              SisaBaik menghubungkan penyedia makanan berlebih dengan mitra penyalur terverifikasi agar makanan layak konsumsi sampai ke tangan yang tepat.
+              {pick(
+                'SisaBaik menghubungkan penyedia makanan berlebih dengan mitra penyalur terverifikasi agar makanan layak konsumsi sampai ke tangan yang tepat.',
+                'SisaBaik connects surplus food providers with verified distribution partners so edible food reaches the right hands.'
+              )}
             </Text>
             <View style={[styles.actions, !wide && { width: '100%', maxWidth: 390, gap: 10 }]}>
               {register}
@@ -151,7 +172,9 @@ export default function Landing() {
                 ]}
               >
                 {width >= 360 ? <Ionicons name="basket-outline" size={20} color={theme.primary} /> : null}
-                <Text style={[styles.ctaLabel, { color: theme.primary }]}>Lihat Donasi</Text>
+                <Text style={[styles.ctaLabel, { color: theme.primary }]}>
+                  {pick('Lihat Donasi', 'Browse Donations')}
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -164,32 +187,112 @@ export default function Landing() {
           </View>
         </View>
         <View style={[container, styles.section]} onLayout={e => measure(2, e.nativeEvent.layout.y)}>
-          <Text accessibilityRole="header" style={heading}>Cara kerja SisaBaik</Text>
+          <Text accessibilityRole="header" style={heading}>
+            {pick('Cara kerja SisaBaik', 'How SisaBaik works')}
+          </Text>
           <Steps wide={wide} />
         </View>
         <View style={{ backgroundColor: theme.card }} onLayout={e => measure(3, e.nativeEvent.layout.y)}>
           <View style={[container, styles.section]}>
-            <Text accessibilityRole="header" style={heading}>Dua tujuan, satu piring.</Text>
+            <Text accessibilityRole="header" style={heading}>
+              {pick('Dua tujuan, satu piring.', 'Two goals, one plate.')}
+            </Text>
             <View style={[styles.goals, wide && styles.horizontal]}>
-              <View style={[styles.goal, wide && styles.equal, { backgroundColor: theme.secondary }]}>
-                <Ionicons name="earth-outline" color={theme.secondaryForeground} size={36} />
-                <Text style={[styles.goalTitle, { color: theme.secondaryForeground }]}>SDG 12 · Konsumsi dan produksi yang bertanggung jawab</Text>
-                <Text style={[styles.description, { color: theme.secondaryForeground }]}>Makanan layak konsumsi tidak berakhir di tempat sampah.</Text>
+              <View style={[styles.goal, wide && styles.equal, { backgroundColor: theme.secondary, borderColor: theme.border }]}>
+                <View style={[styles.goalIconBox, { backgroundColor: theme.card }]}>
+                  <Ionicons name="earth-outline" color={theme.primary} size={26} />
+                </View>
+                <Text style={[styles.goalTitle, { color: theme.secondaryForeground }]}>
+                  {pick(
+                    'SDG 12 · Konsumsi dan produksi yang bertanggung jawab',
+                    'SDG 12 · Responsible consumption and production'
+                  )}
+                </Text>
+                <Text style={[styles.description, { color: theme.secondaryForeground }]}>
+                  {pick(
+                    'Makanan layak konsumsi tidak berakhir di tempat sampah.',
+                    'Edible food stays out of the landfill.'
+                  )}
+                </Text>
               </View>
-              <View style={[styles.goal, wide && styles.equal, { backgroundColor: theme.accent }]}>
-                <Ionicons name="restaurant-outline" color={theme.accentForeground} size={36} />
-                <Text style={[styles.goalTitle, { color: theme.accentForeground }]}>SDG 2 · Tanpa kelaparan</Text>
-                <Text style={[styles.description, { color: theme.accentForeground }]}>Makanan sampai ke orang yang membutuhkannya.</Text>
+              <View style={[styles.goal, wide && styles.equal, { backgroundColor: theme.accent, borderColor: theme.border }]}>
+                <View style={[styles.goalIconBox, { backgroundColor: theme.card }]}>
+                  <Ionicons name="restaurant-outline" color={theme.accentForeground} size={26} />
+                </View>
+                <Text style={[styles.goalTitle, { color: theme.accentForeground }]}>
+                  {pick('SDG 2 · Tanpa kelaparan', 'SDG 2 · Zero hunger')}
+                </Text>
+                <Text style={[styles.description, { color: theme.accentForeground }]}>
+                  {pick(
+                    'Makanan sampai ke orang yang membutuhkannya.',
+                    'Food reaches the people who need it.'
+                  )}
+                </Text>
               </View>
             </View>
           </View>
         </View>
-        <View style={[container, styles.section, styles.closing]}>
-          <Text style={[heading, { textAlign: 'center' }]}>Siap berbagi makanan?</Text>
-          <View style={styles.row}>{register}</View>
-          <Pressable accessibilityRole="link" style={styles.navLink} onPress={() => router.push('/login')}>
-            <Text style={[styles.navText, { color: theme.primary }]}>Saya sudah punya akun</Text>
-          </Pressable>
+        <View style={[container, styles.section]}>
+          <View style={[styles.closingCard, { backgroundColor: isDark ? '#17325C' : theme.primary }]}>
+            <Svg
+              pointerEvents="none"
+              width="100%"
+              height="100%"
+              viewBox="0 0 360 220"
+              preserveAspectRatio="xMaxYMid slice"
+              style={StyleSheet.absoluteFill}
+            >
+              <Circle cx={320} cy={30} r={96} fill="#FFFFFF" fillOpacity={0.09} />
+              <Circle cx={38} cy={190} r={78} fill="#FFEBB7" fillOpacity={0.12} />
+              <Path
+                d="M-20 175 C 85 130, 195 210, 380 140 L 380 230 L -20 230 Z"
+                fill="#0A2766"
+                fillOpacity={0.22}
+              />
+            </Svg>
+            <View style={styles.closingBadge}>
+              <Ionicons name="sparkles" size={14} color="#FFEBB7" />
+              <Text style={styles.closingBadgeText}>
+                {pick('Gratis untuk penyedia & mitra', 'Free for providers & partners')}
+              </Text>
+            </View>
+            <Text style={[heading, styles.closingTitle]}>
+              {pick('Siap berbagi makanan?', 'Ready to share food?')}
+            </Text>
+            <Text style={styles.closingSubtitle}>
+              {pick(
+                'Bergabung sekarang dan bantu selamatkan makanan layak konsumsi di sekitar Anda.',
+                'Join now and help rescue good food around you.'
+              )}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/register')}
+              style={({ pressed, hovered }) => [
+                styles.closingCta,
+                isDark && { backgroundColor: theme.primary },
+                { opacity: pressed ? 0.85 : hovered ? 0.92 : 1 },
+              ]}
+            >
+              <Text style={[styles.closingCtaLabel, isDark && { color: theme.primaryForeground }]}>
+                {pick('Daftar Gratis', 'Sign Up Free')}
+              </Text>
+              <Ionicons
+                name="arrow-forward"
+                size={19}
+                color={isDark ? theme.primaryForeground : '#1449B8'}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="link"
+              style={({ pressed }) => [styles.closingLink, { opacity: pressed ? 0.75 : 1 }]}
+              onPress={() => router.push('/login')}
+            >
+              <Text style={styles.closingLinkText}>
+                {pick('Saya sudah punya akun', 'I already have an account')}
+              </Text>
+            </Pressable>
+          </View>
         </View>
         <View style={[container, styles.footer, { borderTopColor: theme.border }]}>
           <Brand />
@@ -231,9 +334,52 @@ const styles = StyleSheet.create({
   heading: { fontFamily: jakartaFont('extrabold'), letterSpacing: -1.1 },
   goals: { gap: 18 },
   horizontal: { flexDirection: 'row' },
-  goal: { borderRadius: 24, padding: 26, gap: 14 },
+  goal: { borderRadius: 24, borderWidth: 1, padding: 24, gap: 12 },
+  goalIconBox: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   equal: { flex: 1 },
-  goalTitle: { fontFamily: jakartaFont('bold'), fontSize: 20, lineHeight: 28, letterSpacing: -0.5 },
-  closing: { alignItems: 'center', gap: 18 },
+  goalTitle: { fontFamily: jakartaFont('bold'), fontSize: 19, lineHeight: 27, letterSpacing: -0.4 },
+  closingCard: {
+    borderRadius: 28,
+    padding: 28,
+    alignItems: 'center',
+    gap: 14,
+    overflow: 'hidden',
+    boxShadow: '0 14px 32px rgba(24, 93, 220, 0.22)',
+  },
+  closingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  closingBadgeText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 12 },
+  closingTitle: { color: '#FFFFFF', textAlign: 'center' },
+  closingSubtitle: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontFamily: jakartaFont(),
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+    maxWidth: 420,
+  },
+  closingCta: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    minHeight: 52,
+    paddingHorizontal: 28,
+    borderRadius: 999,
+  },
+  closingCtaLabel: { color: '#1449B8', fontFamily: jakartaFont('extrabold'), fontSize: 16 },
+  closingLink: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12 },
+  closingLinkText: { color: 'rgba(255, 255, 255, 0.92)', fontFamily: jakartaFont('bold'), fontSize: 14.5 },
   footer: { borderTopWidth: 1, paddingVertical: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 },
 });

@@ -33,3 +33,41 @@ test('history keeps tied timestamps intact across older pages, live inserts and 
   assert.ok(requests.every(p => p.get('thread_id') === 'eq.chat' && p.get('order') === 'created_at.desc,id.desc'));
   assert.deepEqual(mergeMessages(current, catchup.messages), rows.toReversed());
 });
+
+test('history preserves image_url and falls back when image_url column is missing', async () => {
+  const photoRow = {
+    id: 'm1',
+    thread_id: 'chat',
+    sender_id: 'u1',
+    body: '📷',
+    image_url: 'https://example.supabase.co/storage/v1/object/public/donation-images/u1/chat/1.jpg',
+    created_at: '2026-12-17T05:00:00.000000+00:00',
+  };
+  const photoClient = createClient('https://example.supabase.co', 'test-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async () => Response.json([photoRow]) },
+  });
+  const withPhoto = await getChatHistory(photoClient, 'chat', new AbortController().signal, null, null);
+  assert.equal(withPhoto.messages[0].image_url, photoRow.image_url);
+
+  const selects = [];
+  const legacyClient = createClient('https://example.supabase.co', 'test-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async input => {
+        const select = new URL(input).searchParams.get('select');
+        selects.push(select);
+        if (select?.includes('image_url')) {
+          return Response.json(
+            { code: '42703', message: 'column chat_messages.image_url does not exist' },
+            { status: 400 }
+          );
+        }
+        return Response.json([{ id: 'm2', thread_id: 'chat', sender_id: 'u1', body: 'Halo', created_at: photoRow.created_at }]);
+      },
+    },
+  });
+  const legacy = await getChatHistory(legacyClient, 'chat', new AbortController().signal, null, null);
+  assert.equal(selects.length, 2);
+  assert.equal(legacy.messages[0].body, 'Halo');
+});

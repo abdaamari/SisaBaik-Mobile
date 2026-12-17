@@ -32,19 +32,19 @@ import { useAuth } from '@/lib/auth';
 import {
   DONATION_CATEGORIES,
   DONATION_UNITS,
-  STATUS_LABEL,
   type Donation,
   type DonationStatus,
 } from '@/lib/donations';
+import { categoryLabel, statusLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 const EXPIRY_PRESETS = [2, 4, 6, 12, 24];
-const STATUS_FILTERS: { value: DonationStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'Semua' },
-  { value: 'available', label: 'Tersedia' },
-  { value: 'claimed', label: 'Diklaim' },
-  { value: 'delivered', label: 'Disalurkan' },
-  { value: 'cancelled', label: 'Dibatalkan' },
+const STATUS_FILTER_VALUES: (DonationStatus | 'all')[] = [
+  'all',
+  'available',
+  'claimed',
+  'delivered',
+  'cancelled',
 ];
 
 const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
@@ -61,6 +61,7 @@ export default function ProviderDonations() {
 
 function DonationsList({ status }: { status?: string }) {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const router = useRouter();
   const toast = useToast();
   const { create } = useLocalSearchParams<{ create?: string }>();
@@ -74,7 +75,7 @@ function DonationsList({ status }: { status?: string }) {
   const [cancelTarget, setCancelTarget] = useState<Donation | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<DonationStatus | 'all'>(
-    status && Object.hasOwn(STATUS_LABEL, status) ? status as DonationStatus : 'all',
+    status && Object.hasOwn(STATUS_TONE, status) ? status as DonationStatus : 'all',
   );
   const [categoryFilter, setCategoryFilter] = useState('Semua');
   const [sort, setSort] = useState<'newest' | 'urgent'>('newest');
@@ -100,7 +101,7 @@ function DonationsList({ status }: { status?: string }) {
   }, [create, router]));
 
   const { data, loading, refreshing, error: loadError, refresh: load } = useLoad(useCallback(async (signal: AbortSignal) => {
-    if (!userId) throw new Error('Silakan masuk.');
+    if (!userId) throw new Error(pick('Silakan masuk.', 'Please sign in.'));
     let query = supabase
       .from('donations')
       .select('id, food_name, category, quantity, unit, status, expiry_time, pickup_address, description, created_at, image_url', { count: 'exact' })
@@ -113,7 +114,7 @@ function DonationsList({ status }: { status?: string }) {
     const { data, error, count } = await query.abortSignal(signal);
     if (error) throw new Error(error.message);
     return { rows: (data ?? []) as Donation[], total: count ?? 0 };
-  }, [page, userId, statusFilter, categoryFilter, sort, search]), { rows: [] as Donation[], total: 0 });
+  }, [page, userId, statusFilter, categoryFilter, sort, search, pick]), { rows: [] as Donation[], total: 0 });
   const donations = data.rows;
   const totalCount = data.total;
 
@@ -124,12 +125,24 @@ function DonationsList({ status }: { status?: string }) {
       const { data, error } = await supabase.rpc('cancel_donation', { p_donation_id: donation.id } as never);
       if (error) throw error;
       const result = data as { success?: boolean; error?: string } | null;
-      if (result && result.success === false) throw new Error(result.error || 'Gagal membatalkan donasi');
+      if (result && result.success === false) {
+        throw new Error(result.error || pick('Gagal membatalkan donasi', 'Failed to cancel donation'));
+      }
       setCancelTarget(null);
       await load();
-      toast.show({ title: 'Donasi dibatalkan', message: `"${donation.food_name}" tidak lagi tampil untuk mitra.`, tone: 'info' });
+      toast.show({
+        title: pick('Donasi dibatalkan', 'Donation cancelled'),
+        message: pick(
+          `"${donation.food_name}" tidak lagi tampil untuk mitra.`,
+          `"${donation.food_name}" is no longer visible to partners.`
+        ),
+        tone: 'info',
+      });
     } catch (error) {
-      Alert.alert('Gagal membatalkan donasi', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal membatalkan donasi', 'Failed to cancel donation'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setCancellingId(null);
     }
@@ -139,7 +152,10 @@ function DonationsList({ status }: { status?: string }) {
     if (!userId || submitting || pickingPhoto) return;
     const expiry = customExpiry ?? new Date(Date.now() + expiryHours * 3_600_000);
     if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now() || !DONATION_UNITS.includes(unit as typeof DONATION_UNITS[number])) {
-      Alert.alert('Data tidak valid', 'Pilih satuan dan waktu kelayakan di masa mendatang.');
+      Alert.alert(
+        pick('Data tidak valid', 'Invalid data'),
+        pick('Pilih satuan dan waktu kelayakan di masa mendatang.', 'Choose a valid unit and a future best-before time.')
+      );
       return;
     }
 
@@ -151,8 +167,11 @@ function DonationsList({ status }: { status?: string }) {
       pickupAddress.trim().length < 5
     ) {
       Alert.alert(
-        'Data belum lengkap',
-        'Isi nama makanan (minimal 2 karakter), jumlah (lebih dari 0), dan alamat pengambilan (minimal 5 karakter).',
+        pick('Data belum lengkap', 'Incomplete details'),
+        pick(
+          'Isi nama makanan (minimal 2 karakter), jumlah (lebih dari 0), dan alamat pengambilan (minimal 5 karakter).',
+          'Enter food name (at least 2 characters), quantity (greater than 0), and pickup address (at least 5 characters).'
+        ),
       );
       return;
     }
@@ -194,14 +213,25 @@ function DonationsList({ status }: { status?: string }) {
       setExpiryHours(4);
       setShowForm(false);
       await load();
-      await refreshProfile().catch(() => Alert.alert('Donasi tersimpan', 'Saldo poin akan diperbarui saat profil dimuat ulang.'));
-      toast.show({ title: 'Donasi berhasil dibuat', message: 'Anda mendapatkan +10 poin kebaikan.' });
+      await refreshProfile().catch(() =>
+        Alert.alert(
+          pick('Donasi tersimpan', 'Donation saved'),
+          pick('Saldo poin akan diperbarui saat profil dimuat ulang.', 'Your points balance will update when your profile refreshes.')
+        )
+      );
+      toast.show({
+        title: pick('Donasi berhasil dibuat', 'Donation created'),
+        message: pick('Anda mendapatkan +10 poin kebaikan.', 'You earned +10 kindness points.'),
+      });
     } catch (error) {
       if (uploadedPath) {
         const { error: cleanupError } = await supabase.storage.from('donation-images').remove([uploadedPath]);
         if (cleanupError) console.warn('Gagal membersihkan foto donasi:', cleanupError.message);
       }
-      Alert.alert('Gagal membuat donasi', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal membuat donasi', 'Failed to create donation'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -214,7 +244,10 @@ function DonationsList({ status }: { status?: string }) {
       const selected = await pickImage(source);
       if (selected) setPhoto(selected);
     } catch (cause) {
-      Alert.alert('Foto tidak valid', cause instanceof Error ? cause.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Foto tidak valid', 'Invalid photo'),
+        cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setPickingPhoto(false);
     }
@@ -235,7 +268,13 @@ function DonationsList({ status }: { status?: string }) {
   const geocodeFromAddress = async () => {
     const query = pickupAddress.trim();
     if (query.length < 3) {
-      Alert.alert('Alamat terlalu singkat', 'Isi alamat pengambilan terlebih dahulu (minimal 3 karakter) untuk mencari titik peta.');
+      Alert.alert(
+        pick('Alamat terlalu singkat', 'Address too short'),
+        pick(
+          'Isi alamat pengambilan terlebih dahulu (minimal 3 karakter) untuk mencari titik peta.',
+          'Enter the pickup address first (at least 3 characters) to find the map pin.'
+        )
+      );
       return;
     }
     setGettingLocation(true);
@@ -243,14 +282,25 @@ function DonationsList({ status }: { status?: string }) {
       const results = await Location.geocodeAsync(query);
       const first = results[0];
       if (!first) {
-        Alert.alert('Lokasi tidak ditemukan', 'Coba tulis alamat lebih lengkap (nama jalan dan kota).');
+        Alert.alert(
+          pick('Lokasi tidak ditemukan', 'Location not found'),
+          pick(
+            'Coba tulis alamat lebih lengkap (nama jalan dan kota).',
+            'Try entering a more complete address (street name and city).'
+          )
+        );
         return;
       }
       setCoordinates({ latitude: first.latitude, longitude: first.longitude });
     } catch (error) {
       Alert.alert(
-        'Gagal mencari alamat',
-        error instanceof Error ? error.message : 'Pastikan perangkat terhubung ke internet lalu coba lagi.',
+        pick('Gagal mencari alamat', 'Address lookup failed'),
+        error instanceof Error
+          ? error.message
+          : pick(
+              'Pastikan perangkat terhubung ke internet lalu coba lagi.',
+              'Make sure your device is connected to the internet and try again.'
+            ),
       );
     } finally {
       setGettingLocation(false);
@@ -263,11 +313,14 @@ function DonationsList({ status }: { status?: string }) {
       const enabled = await Location.hasServicesEnabledAsync();
       if (!enabled) {
         Alert.alert(
-          'Layanan lokasi mati',
-          'Aktifkan Layanan Lokasi di Pengaturan perangkat, atau gunakan tombol "Cari titik dari alamat".',
+          pick('Layanan lokasi mati', 'Location services disabled'),
+          pick(
+            'Aktifkan Layanan Lokasi di Pengaturan perangkat, atau gunakan tombol "Cari titik dari alamat".',
+            'Enable Location Services in device Settings, or use the "Find pin from address" button.'
+          ),
           [
-            { text: 'Batal', style: 'cancel' },
-            { text: 'Buka Pengaturan', onPress: () => void Linking.openSettings() },
+            { text: pick('Batal', 'Cancel'), style: 'cancel' },
+            { text: pick('Buka Pengaturan', 'Open Settings'), onPress: () => void Linking.openSettings() },
           ],
         );
         return;
@@ -280,15 +333,24 @@ function DonationsList({ status }: { status?: string }) {
       if (permission.status !== 'granted') {
         if (!permission.canAskAgain) {
           Alert.alert(
-            'Izin lokasi ditolak',
-            'Aktifkan akses lokasi untuk SisaBaik di Pengaturan perangkat.',
+            pick('Izin lokasi ditolak', 'Location permission denied'),
+            pick(
+              'Aktifkan akses lokasi untuk SisaBaik di Pengaturan perangkat.',
+              'Enable location access for SisaBaik in device Settings.'
+            ),
             [
-              { text: 'Tutup', style: 'cancel' },
-              { text: 'Buka Pengaturan', onPress: () => void Linking.openSettings() },
+              { text: pick('Tutup', 'Close'), style: 'cancel' },
+              { text: pick('Buka Pengaturan', 'Open Settings'), onPress: () => void Linking.openSettings() },
             ],
           );
         } else {
-          Alert.alert('Izin lokasi diperlukan', 'Izinkan akses lokasi untuk mengambil titik penjemputan.');
+          Alert.alert(
+            pick('Izin lokasi diperlukan', 'Location permission required'),
+            pick(
+              'Izinkan akses lokasi untuk mengambil titik penjemputan.',
+              'Allow location access to capture the pickup pin.'
+            )
+          );
         }
         return;
       }
@@ -334,15 +396,21 @@ function DonationsList({ status }: { status?: string }) {
       }
 
       Alert.alert(
-        'Sinyal GPS belum tersedia',
-        'Tidak bisa membaca koordinat GPS saat ini. Jika memakai iOS Simulator, pilih Features → Location → Apple/Custom Location, atau isi alamat lalu tekan "Cari titik dari alamat".',
+        pick('Sinyal GPS belum tersedia', 'GPS signal unavailable'),
+        pick(
+          'Tidak bisa membaca koordinat GPS saat ini. Jika memakai iOS Simulator, pilih Features → Location → Apple/Custom Location, atau isi alamat lalu tekan "Cari titik dari alamat".',
+          'Unable to read GPS coordinates right now. On iOS Simulator, choose Features → Location → Apple/Custom Location, or enter the address and tap "Find pin from address".'
+        ),
       );
     } catch (error) {
       Alert.alert(
-        'Lokasi belum tersedia',
+        pick('Lokasi belum tersedia', 'Location unavailable'),
         error instanceof Error
           ? error.message
-          : 'Tidak bisa mendapatkan lokasi saat ini. Coba lagi atau cari titik dari alamat.',
+          : pick(
+              'Tidak bisa mendapatkan lokasi saat ini. Coba lagi atau cari titik dari alamat.',
+              'Unable to get your current location. Try again or find the pin from your address.'
+            ),
       );
     } finally {
       setGettingLocation(false);
@@ -388,7 +456,7 @@ function DonationsList({ status }: { status?: string }) {
             { color: showForm ? theme.text : theme.primaryForeground },
           ]}
         >
-          {showForm ? 'Kembali ke daftar donasi' : 'Buat donasi'}
+          {showForm ? pick('Kembali ke daftar donasi', 'Back to donations') : pick('Buat donasi', 'Create donation')}
         </Text>
       </Pressable>
 
@@ -400,18 +468,25 @@ function DonationsList({ status }: { status?: string }) {
               <View style={[styles.formStepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.formStepText, { color: theme.primary }]}>1</Text>
               </View>
-              <Text style={[styles.formSectionTitle, { color: theme.text }]}>Informasi makanan</Text>
+              <Text style={[styles.formSectionTitle, { color: theme.text }]}>
+                {pick('Informasi makanan', 'Food details')}
+              </Text>
             </View>
 
-            <TextField label="Nama makanan" value={foodName} onChangeText={setFoodName} placeholder="Contoh: Nasi rames" />
+            <TextField
+              label={pick('Nama makanan', 'Food name')}
+              value={foodName}
+              onChangeText={setFoodName}
+              placeholder={pick('Contoh: Nasi rames', 'e.g. Mixed rice box')}
+            />
 
-            <Field label="Kategori">
+            <Field label={pick('Kategori', 'Category')}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 <View style={styles.chips}>
                   {DONATION_CATEGORIES.map((option) => (
                     <Chip
                       key={option}
-                      label={option}
+                      label={categoryLabel(option, lang)}
                       selected={category === option}
                       onPress={() => setCategory(option)}
                     />
@@ -420,15 +495,34 @@ function DonationsList({ status }: { status?: string }) {
               </ScrollView>
             </Field>
 
-            <TextField label="Jumlah" value={quantity} onChangeText={setQuantity} placeholder="Contoh: 20" keyboardType="number-pad" />
+            <TextField
+              label={pick('Jumlah', 'Quantity')}
+              value={quantity}
+              onChangeText={setQuantity}
+              placeholder={pick('Contoh: 20', 'e.g. 20')}
+              keyboardType="number-pad"
+            />
 
-            <Field label="Satuan">
+            <Field label={pick('Satuan', 'Unit')}>
               <View style={styles.chips}>
-                {DONATION_UNITS.map(value => <Chip key={value} label={value} selected={unit === value} onPress={() => setUnit(value)} />)}
+                {DONATION_UNITS.map(value => (
+                  <Chip
+                    key={value}
+                    label={unitLabel(value, lang)}
+                    selected={unit === value}
+                    onPress={() => setUnit(value)}
+                  />
+                ))}
               </View>
             </Field>
 
-            <TextField label="Catatan kondisi (opsional)" value={description} onChangeText={setDescription} placeholder="Contoh: masih hangat, dikemas rapi" multiline />
+            <TextField
+              label={pick('Catatan kondisi (opsional)', 'Condition notes (optional)')}
+              value={description}
+              onChangeText={setDescription}
+              placeholder={pick('Contoh: masih hangat, dikemas rapi', 'e.g. still warm, neatly packed')}
+              multiline
+            />
           </Card>
 
           {/* Section 2: Batas Waktu & Foto */}
@@ -437,15 +531,17 @@ function DonationsList({ status }: { status?: string }) {
               <View style={[styles.formStepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.formStepText, { color: theme.primary }]}>2</Text>
               </View>
-              <Text style={[styles.formSectionTitle, { color: theme.text }]}>Batas waktu & foto</Text>
+              <Text style={[styles.formSectionTitle, { color: theme.text }]}>
+                {pick('Batas waktu & foto', 'Expiry & photo')}
+              </Text>
             </View>
 
-            <Field label="Batas layak konsumsi">
+            <Field label={pick('Batas layak konsumsi', 'Best before')}>
               <View style={styles.chips}>
                 {EXPIRY_PRESETS.map((hours) => (
                   <Chip
                     key={hours}
-                    label={`${hours} jam`}
+                    label={pick(`${hours} jam`, `${hours} hrs`)}
                     selected={!customExpiry && expiryHours === hours}
                     onPress={() => { setExpiryHours(hours); setCustomExpiry(null); }}
                   />
@@ -458,7 +554,7 @@ function DonationsList({ status }: { status?: string }) {
               >
                 <Ionicons name="calendar-outline" size={16} color={theme.primary} />
                 <Text style={[styles.customExpiryText, { color: theme.primary }]}>
-                  Pilih tanggal dan jam sendiri
+                  {pick('Pilih tanggal dan jam sendiri', 'Pick custom date & time')}
                 </Text>
               </Pressable>
               {customExpiry ? (
@@ -472,19 +568,21 @@ function DonationsList({ status }: { status?: string }) {
               ) : null}
             </Field>
 
-            <Field label="Foto donasi (opsional)">
+            <Field label={pick('Foto donasi (opsional)', 'Donation photo (optional)')}>
               {photo ? (
                 <View style={styles.photoPreviewWrap}>
                   <Image source={{ uri: photo.uri }} contentFit="cover" style={styles.photoPreview} />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Hapus foto"
+                    accessibilityLabel={pick('Hapus foto', 'Remove photo')}
                     disabled={submitting || pickingPhoto}
                     onPress={() => setPhoto(null)}
                     style={[styles.removePhotoPill, { backgroundColor: theme.urgentSoft }]}
                   >
                     <Ionicons name="trash-outline" size={14} color={theme.urgentInk} />
-                    <Text style={[styles.removePhotoText, { color: theme.urgentInk }]}>Hapus foto</Text>
+                    <Text style={[styles.removePhotoText, { color: theme.urgentInk }]}>
+                      {pick('Hapus foto', 'Remove photo')}
+                    </Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -500,7 +598,7 @@ function DonationsList({ status }: { status?: string }) {
                 >
                   <Ionicons name="images-outline" size={18} color={theme.primary} />
                   <Text style={[styles.secondaryLabel, { color: theme.text }]}>
-                    {photo ? 'Ganti foto' : 'Galeri'}
+                    {photo ? pick('Ganti foto', 'Change photo') : pick('Galeri', 'Gallery')}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -513,7 +611,9 @@ function DonationsList({ status }: { status?: string }) {
                   ]}
                 >
                   <Ionicons name="camera-outline" size={18} color={theme.primary} />
-                  <Text style={[styles.secondaryLabel, { color: theme.text }]}>Kamera</Text>
+                  <Text style={[styles.secondaryLabel, { color: theme.text }]}>
+                    {pick('Kamera', 'Camera')}
+                  </Text>
                 </Pressable>
               </View>
               {pickingPhoto ? <ActivityIndicator color={theme.primary} /> : null}
@@ -526,12 +626,20 @@ function DonationsList({ status }: { status?: string }) {
               <View style={[styles.formStepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.formStepText, { color: theme.primary }]}>3</Text>
               </View>
-              <Text style={[styles.formSectionTitle, { color: theme.text }]}>Lokasi pengambilan</Text>
+              <Text style={[styles.formSectionTitle, { color: theme.text }]}>
+                {pick('Lokasi pengambilan', 'Pickup location')}
+              </Text>
             </View>
 
-            <TextField label="Alamat pengambilan" value={pickupAddress} onChangeText={setPickupAddress} placeholder="Alamat lengkap" multiline />
+            <TextField
+              label={pick('Alamat pengambilan', 'Pickup address')}
+              value={pickupAddress}
+              onChangeText={setPickupAddress}
+              placeholder={pick('Alamat lengkap', 'Full address')}
+              multiline
+            />
 
-            <Field label="Titik peta (opsional)">
+            <Field label={pick('Titik peta (opsional)', 'Map pin (optional)')}>
               <View style={styles.locationActions}>
                 <Pressable
                   onPress={captureLocation}
@@ -543,7 +651,9 @@ function DonationsList({ status }: { status?: string }) {
                     <View style={styles.buttonRow}>
                       <Ionicons name="locate-outline" size={17} color={theme.primary} />
                       <Text style={[styles.secondaryLabel, { color: theme.text }]}>
-                        {coordinates ? 'Perbarui dari GPS' : 'Gunakan lokasi saat ini'}
+                        {coordinates
+                          ? pick('Perbarui dari GPS', 'Update from GPS')
+                          : pick('Gunakan lokasi saat ini', 'Use current location')}
                       </Text>
                     </View>
                   )}
@@ -557,7 +667,7 @@ function DonationsList({ status }: { status?: string }) {
                   <View style={styles.buttonRow}>
                     <Ionicons name="map-outline" size={17} color={theme.primary} />
                     <Text style={[styles.secondaryLabel, { color: theme.text }]}>
-                      Cari titik dari alamat
+                      {pick('Cari titik dari alamat', 'Find pin from address')}
                     </Text>
                   </View>
                 </Pressable>
@@ -570,7 +680,9 @@ function DonationsList({ status }: { status?: string }) {
                       {coordinates.latitude.toFixed(5)}, {coordinates.longitude.toFixed(5)}
                     </Text>
                     <Pressable accessibilityRole="button" onPress={() => setCoordinates(null)} style={{ paddingVertical: 6 }}>
-                      <Text style={{ color: theme.urgentInk, fontFamily: jakartaFont('bold'), fontSize: 13 }}>Hapus lokasi</Text>
+                      <Text style={{ color: theme.urgentInk, fontFamily: jakartaFont('bold'), fontSize: 13 }}>
+                        {pick('Hapus lokasi', 'Remove location')}
+                      </Text>
                     </Pressable>
                   </View>
                 </View>
@@ -592,7 +704,9 @@ function DonationsList({ status }: { status?: string }) {
             ) : (
               <>
                 <Ionicons name="checkmark-circle-outline" size={20} color={theme.primaryForeground} />
-                <Text style={[styles.primaryLabel, { color: theme.primaryForeground }]}>Simpan donasi</Text>
+                <Text style={[styles.primaryLabel, { color: theme.primaryForeground }]}>
+                  {pick('Simpan donasi', 'Save donation')}
+                </Text>
               </>
             )}
           </Pressable>
@@ -604,16 +718,19 @@ function DonationsList({ status }: { status?: string }) {
           <View style={styles.searchRow}>
             <View style={styles.searchFlex}>
               <SearchField
-                label="Cari donasi"
+                label={pick('Cari donasi', 'Search donations')}
                 value={search}
                 onSearch={value => { setSearch(value); setPage(1); }}
-                placeholder="Cari makanan atau alamat..."
+                placeholder={pick('Cari makanan atau alamat...', 'Search food or address...')}
               />
             </View>
             <Pressable
               onPress={() => setShowFilters(open => !open)}
               accessibilityRole="button"
-              accessibilityLabel={`Filter kategori dan urutan${activeFilterCount ? `, ${activeFilterCount} aktif` : ''}`}
+              accessibilityLabel={pick(
+                `Filter kategori dan urutan${activeFilterCount ? `, ${activeFilterCount} aktif` : ''}`,
+                `Category and sort filters${activeFilterCount ? `, ${activeFilterCount} active` : ''}`
+              )}
               accessibilityState={{ expanded: showFilters }}
               style={({ pressed }) => [
                 styles.filterToggle,
@@ -644,13 +761,13 @@ function DonationsList({ status }: { status?: string }) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.statusRow}
           >
-            {STATUS_FILTERS.map(option => {
-              const selected = statusFilter === option.value;
-              const dotColor = option.value === 'all' ? undefined : theme[STATUS_TONE[option.value].dot];
+            {STATUS_FILTER_VALUES.map(value => {
+              const selected = statusFilter === value;
+              const dotColor = value === 'all' ? undefined : theme[STATUS_TONE[value].dot];
               return (
                 <Pressable
-                  key={option.value}
-                  onPress={() => { setStatusFilter(option.value); setPage(1); }}
+                  key={value}
+                  onPress={() => { setStatusFilter(value); setPage(1); }}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   style={({ pressed }) => [
@@ -676,7 +793,7 @@ function DonationsList({ status }: { status?: string }) {
                       { color: selected ? theme.primaryForeground : theme.text },
                     ]}
                   >
-                    {option.label}
+                    {value === 'all' ? pick('Semua', 'All') : statusLabel(value, lang)}
                   </Text>
                 </Pressable>
               );
@@ -687,11 +804,13 @@ function DonationsList({ status }: { status?: string }) {
             <View style={[styles.filterPanel, { backgroundColor: theme.card, borderColor: theme.border }]}>
               <View style={styles.filterHeader}>
                 <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
-                  KATEGORI MAKANAN
+                  {pick('KATEGORI MAKANAN', 'FOOD CATEGORY')}
                 </Text>
                 {activeFilterCount > 0 ? (
                   <Pressable onPress={resetExtraFilters} accessibilityRole="button">
-                    <Text style={[styles.resetText, { color: theme.primary }]}>Reset</Text>
+                    <Text style={[styles.resetText, { color: theme.primary }]}>
+                      {pick('Reset', 'Reset')}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -699,7 +818,7 @@ function DonationsList({ status }: { status?: string }) {
                 {['Semua', ...DONATION_CATEGORIES].map(value => (
                   <Chip
                     key={value}
-                    label={value}
+                    label={value === 'Semua' ? pick('Semua', 'All') : categoryLabel(value, lang)}
                     selected={categoryFilter === value}
                     onPress={() => { setCategoryFilter(value); setPage(1); }}
                   />
@@ -709,13 +828,13 @@ function DonationsList({ status }: { status?: string }) {
               <View style={[styles.filterDivider, { backgroundColor: theme.border }]} />
 
               <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
-                URUTKAN
+                {pick('URUTKAN', 'SORT BY')}
               </Text>
               <View style={[styles.sortSegment, { backgroundColor: theme.muted, borderColor: theme.border }]}>
                 {(
                   [
-                    { value: 'newest', label: 'Terbaru', icon: 'time-outline' },
-                    { value: 'urgent', label: 'Paling mendesak', icon: 'flame-outline' },
+                    { value: 'newest', label: pick('Terbaru', 'Newest'), icon: 'time-outline' },
+                    { value: 'urgent', label: pick('Paling mendesak', 'Most urgent'), icon: 'flame-outline' },
                   ] as const
                 ).map(item => {
                   const active = sort === item.value;
@@ -759,7 +878,10 @@ function DonationsList({ status }: { status?: string }) {
                   style={[styles.activeTag, { backgroundColor: theme.secondary }]}
                 >
                   <Text style={[styles.activeTagText, { color: theme.secondaryForeground }]}>
-                    Kategori: {categoryFilter}
+                    {pick(
+                      `Kategori: ${categoryLabel(categoryFilter, lang)}`,
+                      `Category: ${categoryLabel(categoryFilter, lang)}`
+                    )}
                   </Text>
                   <Ionicons name="close" size={14} color={theme.secondaryForeground} />
                 </Pressable>
@@ -771,7 +893,7 @@ function DonationsList({ status }: { status?: string }) {
                   style={[styles.activeTag, { backgroundColor: theme.soonSoft }]}
                 >
                   <Text style={[styles.activeTagText, { color: theme.soonInk }]}>
-                    Urutkan: Paling mendesak
+                    {pick('Urutkan: Paling mendesak', 'Sort: Most urgent')}
                   </Text>
                   <Ionicons name="close" size={14} color={theme.soonInk} />
                 </Pressable>
@@ -781,7 +903,10 @@ function DonationsList({ status }: { status?: string }) {
 
           {!loading && !loadError && totalCount > 0 ? (
             <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-              Menampilkan {visibleDonations.length} dari {totalCount} donasi
+              {pick(
+                `Menampilkan ${visibleDonations.length.toLocaleString(locale)} dari ${totalCount.toLocaleString(locale)} donasi`,
+                `Showing ${visibleDonations.length.toLocaleString(locale)} of ${totalCount.toLocaleString(locale)} donations`
+              )}
             </Text>
           ) : null}
 
@@ -795,19 +920,27 @@ function DonationsList({ status }: { status?: string }) {
                 </View>
                 <Text style={[styles.emptyTitle, { color: theme.text }]}>
                   {search || categoryFilter !== 'Semua' || statusFilter !== 'all'
-                    ? 'Tidak ada donasi yang cocok'
-                    : 'Belum ada donasi'}
+                    ? pick('Tidak ada donasi yang cocok', 'No matching donations')
+                    : pick('Belum ada donasi', 'No donations yet')}
                 </Text>
                 <Text style={[styles.empty, { color: theme.textSecondary }]}>
                   {search || categoryFilter !== 'Semua' || statusFilter !== 'all'
-                    ? 'Coba kata kunci lain atau ubah filter status dan kategori.'
-                    : 'Buat donasi pertama Anda dengan tombol di atas.'}
+                    ? pick(
+                        'Coba kata kunci lain atau ubah filter status dan kategori.',
+                        'Try another keyword or adjust the status and category filters.'
+                      )
+                    : pick(
+                        'Buat donasi pertama Anda dengan tombol di atas.',
+                        'Create your first donation using the button above.'
+                      )}
                 </Text>
               </View>
             </Card>
           ) : visibleDonations.length === 0 ? (
             <Card>
-              <Text style={[styles.empty, { color: theme.textSecondary }]}>Tidak ada donasi yang cocok.</Text>
+              <Text style={[styles.empty, { color: theme.textSecondary }]}>
+                {pick('Tidak ada donasi yang cocok.', 'No matching donations.')}
+              </Text>
             </Card>
           ) : null}
         </>
@@ -816,11 +949,17 @@ function DonationsList({ status }: { status?: string }) {
   );
   return (
     <Screen
-      title={showForm ? 'Buat donasi' : 'Donasi saya'}
+      title={showForm ? pick('Buat donasi', 'Create donation') : pick('Donasi saya', 'My donations')}
       description={
         showForm
-          ? 'Lengkapi detail makanan yang ingin Anda bagikan.'
-          : 'Kelola stok makanan yang Anda bagikan beserta statusnya.'
+          ? pick(
+              'Lengkapi detail makanan yang ingin Anda bagikan.',
+              'Fill in the details of the food you want to share.'
+            )
+          : pick(
+              'Kelola stok makanan yang Anda bagikan beserta statusnya.',
+              'Manage the food surplus you share and track its status.'
+            )
       }
       refreshControl={
         showForm
@@ -839,7 +978,10 @@ function DonationsList({ status }: { status?: string }) {
                     <Pressable
                       onPress={() => router.push(`/provider/donation/${donation.id}`)}
                       accessibilityRole="button"
-                      accessibilityLabel={`Lihat detail donasi ${donation.food_name}`}
+                      accessibilityLabel={pick(
+                        `Lihat detail donasi ${donation.food_name}`,
+                        `View donation details for ${donation.food_name}`
+                      )}
                       style={({ pressed }) => [styles.cardTopRow, { opacity: pressed ? 0.78 : 1 }]}
                     >
                       {donation.image_url ? (
@@ -867,17 +1009,17 @@ function DonationsList({ status }: { status?: string }) {
                           <View style={[styles.statusPill, { backgroundColor: theme[tone.bg] }]}>
                             <View style={[styles.statusPillDot, { backgroundColor: theme[tone.dot] }]} />
                             <Text style={[styles.statusPillText, { color: theme[tone.ink] }]}>
-                              {STATUS_LABEL[donation.status]}
+                              {statusLabel(donation.status, lang)}
                             </Text>
                           </View>
                           <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
                             <Text style={[styles.infoPillText, { color: theme.textSecondary }]}>
-                              {donation.category}
+                              {categoryLabel(donation.category, lang)}
                             </Text>
                           </View>
                           <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
                             <Text style={[styles.infoPillText, { color: theme.text }]}>
-                              {donation.quantity} {donation.unit}
+                              {donation.quantity.toLocaleString(locale)} {unitLabel(donation.unit, lang)}
                             </Text>
                           </View>
                         </View>
@@ -913,7 +1055,7 @@ function DonationsList({ status }: { status?: string }) {
                             <>
                               <Ionicons name="close-circle-outline" size={16} color={theme.urgentInk} />
                               <Text style={[styles.cancelLabel, { color: theme.urgentInk }]}>
-                                Batalkan donasi
+                                {pick('Batalkan donasi', 'Cancel donation')}
                               </Text>
                             </>
                           )}
@@ -934,18 +1076,30 @@ function DonationsList({ status }: { status?: string }) {
         visible={cancelTarget !== null}
         tone="danger"
         icon="warning-outline"
-        title="Batalkan donasi ini?"
+        title={pick('Batalkan donasi ini?', 'Cancel this donation?')}
         subtitle={
           cancelTarget
-            ? `${cancelTarget.food_name} · ${cancelTarget.quantity} ${cancelTarget.unit}`
+            ? `${cancelTarget.food_name} · ${cancelTarget.quantity.toLocaleString(locale)} ${unitLabel(cancelTarget.unit, lang)}`
             : undefined
         }
         bullets={[
-          { icon: 'eye-off-outline', text: 'Donasi ini tidak akan muncul lagi di daftar mitra penyalur.' },
-          { icon: 'lock-closed-outline', text: 'Donasi yang sudah dibatalkan tidak bisa diaktifkan kembali.' },
+          {
+            icon: 'eye-off-outline',
+            text: pick(
+              'Donasi ini tidak akan muncul lagi di daftar mitra penyalur.',
+              'This donation will no longer appear to distribution partners.'
+            ),
+          },
+          {
+            icon: 'lock-closed-outline',
+            text: pick(
+              'Donasi yang sudah dibatalkan tidak bisa diaktifkan kembali.',
+              'Cancelled donations cannot be reactivated.'
+            ),
+          },
         ]}
-        confirmLabel="Ya, batalkan donasi"
-        cancelLabel="Kembali, jangan batalkan"
+        confirmLabel={pick('Ya, batalkan donasi', 'Yes, cancel donation')}
+        cancelLabel={pick('Kembali, jangan batalkan', 'Go back, keep donation')}
         loading={cancellingId !== null}
         onConfirm={() => {
           if (cancelTarget) void cancelDonation(cancelTarget);

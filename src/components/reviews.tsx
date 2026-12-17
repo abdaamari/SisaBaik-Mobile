@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useImperativeHandle, useState, type Ref } from 'react';
+import { useCallback, useImperativeHandle, useMemo, useState, type Ref } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fontFamily, jakartaFont } from '@/constants/theme';
@@ -7,6 +7,7 @@ import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { hapticSelection } from '@/lib/haptics';
+import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { PrimaryButton, TextField } from './form';
 import { Card } from './screen';
@@ -21,18 +22,6 @@ type Review = {
   profiles: { organization_name: string } | null;
 };
 
-const dateFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-
-function formatDate(value: string) {
-  return dateFormat.format(new Date(value));
-}
-
-const RATING_LABELS = ['', 'Kurang baik', 'Cukup', 'Baik', 'Sangat baik', 'Luar biasa'];
-
 export function Reviews({
   donationId,
   providerId,
@@ -46,9 +35,25 @@ export function Reviews({
   const userId = session?.user.id;
   const theme = useTheme();
   const toast = useToast();
+  const { locale, pick } = useLanguage();
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const dateFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+    [locale]
+  );
+
+  const ratingLabels = pick(
+    ['', 'Kurang baik', 'Cukup', 'Baik', 'Sangat baik', 'Luar biasa'],
+    ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent']
+  );
 
   const { data, loading, error, refresh } = useLoad(
     useCallback(
@@ -95,15 +100,23 @@ export function Reviews({
       });
       if (error) {
         throw new Error(
-          error.code === '23505' ? 'Anda sudah memberikan ulasan untuk donasi ini.' : error.message
+          error.code === '23505'
+            ? pick('Anda sudah memberikan ulasan untuk donasi ini.', 'You have already reviewed this donation.')
+            : error.message
         );
       }
       setComment('');
       setRating(0);
       await refresh();
-      toast.show({ title: 'Ulasan tersimpan', message: 'Terima kasih atas penilaian Anda.' });
+      toast.show({
+        title: pick('Ulasan tersimpan', 'Review saved'),
+        message: pick('Terima kasih atas penilaian Anda.', 'Thank you for your feedback.'),
+      });
     } catch (cause) {
-      Alert.alert('Gagal mengirim ulasan', cause instanceof Error ? cause.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal mengirim ulasan', 'Failed to submit review'),
+        cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setSaving(false);
     }
@@ -119,7 +132,7 @@ export function Reviews({
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
           <Ionicons name="star" size={18} color={theme.soon} />
-          <Text style={[styles.title, { color: theme.text }]}>Ulasan donasi</Text>
+          <Text style={[styles.title, { color: theme.text }]}>{pick('Ulasan donasi', 'Donation reviews')}</Text>
         </View>
         {average ? (
           <View style={[styles.avgPill, { backgroundColor: theme.soonSoft }]}>
@@ -134,20 +147,20 @@ export function Reviews({
       {error ? (
         <View style={styles.errorGroup}>
           <Text style={[styles.meta, { color: theme.urgentInk }]}>{error}</Text>
-          <PrimaryButton label="Muat ulang ulasan" variant="outline" onPress={refresh} />
+          <PrimaryButton label={pick('Muat ulang ulasan', 'Reload reviews')} variant="outline" onPress={refresh} />
         </View>
       ) : null}
 
       {!loading && !error && !data.reviews.length ? (
         <Text style={[styles.meta, { color: theme.textSecondary }]}>
-          Belum ada ulasan untuk donasi ini.
+          {pick('Belum ada ulasan untuk donasi ini.', 'No reviews for this donation yet.')}
         </Text>
       ) : null}
 
       {data.reviews.length > 0 ? (
         <View style={styles.list}>
           {data.reviews.map((review, index) => {
-            const reviewer = review.profiles?.organization_name ?? 'Mitra';
+            const reviewer = review.profiles?.organization_name ?? pick('Mitra', 'Partner');
             return (
               <View
                 key={review.id}
@@ -176,7 +189,7 @@ export function Reviews({
                         />
                       ))}
                       <Text style={[styles.dateText, { color: theme.textSecondary }]}>
-                        · {formatDate(review.created_at)}
+                        · {dateFormat.format(new Date(review.created_at))}
                       </Text>
                     </View>
                   </View>
@@ -192,7 +205,9 @@ export function Reviews({
 
       {canSubmit ? (
         <View style={[styles.formBox, { borderTopColor: theme.border }]}>
-          <Text style={[styles.formTitle, { color: theme.text }]}>Beri penilaian Anda</Text>
+          <Text style={[styles.formTitle, { color: theme.text }]}>
+            {pick('Beri penilaian Anda', 'Rate this donation')}
+          </Text>
           <View style={styles.pickerRow}>
             {[1, 2, 3, 4, 5].map(value => {
               const active = value <= rating;
@@ -200,7 +215,7 @@ export function Reviews({
                 <Pressable
                   key={value}
                   accessibilityRole="button"
-                  accessibilityLabel={`${value} bintang`}
+                  accessibilityLabel={pick(`${value} bintang`, `${value} ${value === 1 ? 'star' : 'stars'}`)}
                   accessibilityState={{ selected: rating === value }}
                   onPress={() => {
                     hapticSelection();
@@ -225,18 +240,21 @@ export function Reviews({
           </View>
           {rating > 0 ? (
             <Text style={[styles.ratingHint, { color: theme.soonInk }]}>
-              {RATING_LABELS[rating]}
+              {ratingLabels[rating]}
             </Text>
           ) : null}
           <TextField
-            label="Komentar (opsional)"
+            label={pick('Komentar (opsional)', 'Comment (optional)')}
             value={comment}
             onChangeText={setComment}
-            placeholder="Bagaimana kualitas makanan dan proses penjemputannya?"
+            placeholder={pick(
+              'Bagaimana kualitas makanan dan proses penjemputannya?',
+              'How was the food quality and pickup experience?'
+            )}
             maxLength={2000}
             multiline
           />
-          <PrimaryButton label="Kirim ulasan" onPress={submit} loading={saving} disabled={!rating || saving} />
+          <PrimaryButton label={pick('Kirim ulasan', 'Submit review')} onPress={submit} loading={saving} disabled={!rating || saving} />
         </View>
       ) : null}
     </Card>

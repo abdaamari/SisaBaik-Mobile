@@ -16,11 +16,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { accountStyles } from '@/components/account-header';
+import { AppBackground } from '@/components/app-background';
 import { Chip, TextField } from '@/components/form';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { validUsername } from '@/lib/feature-rules';
+import { orgTypeLabel, useLanguage } from '@/lib/i18n';
 import { IMAGE_BUCKET, pickImage, removeProfileImage, uploadImage } from '@/lib/images';
 import { supabase } from '@/lib/supabase';
 
@@ -41,6 +43,7 @@ function ProfileEditor() {
   const theme = useTheme();
   const router = useRouter();
   const { status, profile, session, refreshProfile } = useAuth();
+  const { lang, pick } = useLanguage();
 
   const [fullName, setFullName] = useState(profile?.full_name ?? '');
   const [username, setUsername] = useState(profile?.username ?? '');
@@ -65,7 +68,12 @@ function ProfileEditor() {
   const handleSave = async () => {
     if (saving) return;
     if (!validUsername(username.trim().toLowerCase())) {
-      setError('Username harus 3–24 karakter: huruf kecil, angka, atau underscore.');
+      setError(
+        pick(
+          'Username harus 3–24 karakter: huruf kecil, angka, atau underscore.',
+          'Username must be 3–24 characters: lowercase letters, numbers, or underscores.'
+        )
+      );
       return;
     }
     if (
@@ -74,16 +82,26 @@ function ProfileEditor() {
       phone.trim().length > 40 ||
       address.trim().length > 300
     ) {
-      setError('Nama maksimal 100, organisasi 120, telepon 40, dan alamat 300 karakter.');
+      setError(
+        pick(
+          'Nama maksimal 100, organisasi 120, telepon 40, dan alamat 300 karakter.',
+          'Maximum lengths: name 100, organization 120, phone 40, and address 300 characters.'
+        )
+      );
       return;
     }
     if (organizationName.trim().length < 2) {
-      setError('Nama organisasi minimal 2 karakter.');
+      setError(pick('Nama organisasi minimal 2 karakter.', 'Organization name must be at least 2 characters.'));
       return;
     }
     const cleanPhone = phone.trim();
     if (cleanPhone !== '' && !/^[0-9+\s-]+$/.test(cleanPhone)) {
-      setError('Format nomor telepon tidak valid. Gunakan angka, spasi, +, atau -.');
+      setError(
+        pick(
+          'Format nomor telepon tidak valid. Gunakan angka, spasi, +, atau -.',
+          'Invalid phone number format. Use digits, spaces, +, or -.'
+        )
+      );
       return;
     }
 
@@ -114,7 +132,7 @@ function ProfileEditor() {
       if (updateError) {
         throw new Error(
           updateError.code === '23505'
-            ? 'Username sudah digunakan. Pilih username lain.'
+            ? pick('Username sudah digunakan. Pilih username lain.', 'Username is already taken. Choose another username.')
             : updateError.message
         );
       }
@@ -125,12 +143,18 @@ function ProfileEditor() {
         );
       }
       await refreshProfile().catch(() =>
-        Alert.alert('Profil tersimpan', 'Tampilan profil akan diperbarui saat dimuat ulang.')
+        Alert.alert(
+          pick('Profil tersimpan', 'Profile saved'),
+          pick('Tampilan profil akan diperbarui saat dimuat ulang.', 'Your profile view will update when reloaded.')
+        )
       );
       router.back();
     } catch (nextError) {
       if (uploadedPath) await supabase.storage.from(IMAGE_BUCKET).remove([uploadedPath]);
-      Alert.alert('Gagal menyimpan', nextError instanceof Error ? nextError.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal menyimpan', 'Failed to save'),
+        nextError instanceof Error ? nextError.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setSaving(false);
     }
@@ -138,13 +162,14 @@ function ProfileEditor() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AppBackground />
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.topBar}>
             <Pressable
               onPress={() => router.back()}
               accessibilityRole="button"
-              accessibilityLabel="Kembali"
+              accessibilityLabel={pick('Kembali', 'Back')}
               style={({ pressed }) => [
                 styles.back,
                 { backgroundColor: theme.card, borderColor: theme.border, opacity: pressed ? 0.78 : 1 },
@@ -153,12 +178,15 @@ function ProfileEditor() {
               <Ionicons name="arrow-back" size={20} color={theme.text} />
             </Pressable>
             <View style={styles.headerCopy}>
-              <Text style={[styles.title, { color: theme.text }]}>Edit profil</Text>
+              <Text style={[styles.title, { color: theme.text }]}>{pick('Edit profil', 'Edit profile')}</Text>
             </View>
           </View>
 
           <Text style={[styles.description, { color: theme.textSecondary }]}>
-            Perubahan nama organisasi dan kontak langsung terlihat oleh mitra atau penyedia lain.
+            {pick(
+              'Perubahan nama organisasi dan kontak langsung terlihat oleh mitra atau penyedia lain.',
+              'Changes to your organization name and contact details are immediately visible to other partners or providers.'
+            )}
           </Text>
 
           {/* Avatar Card */}
@@ -170,7 +198,7 @@ function ProfileEditor() {
                     source={{ uri: previewUri }}
                     contentFit="cover"
                     style={styles.avatar}
-                    accessibilityLabel="Foto profil"
+                    accessibilityLabel={pick('Foto profil', 'Profile photo')}
                   />
                 ) : (
                   <View style={[styles.avatarFallback, { backgroundColor: theme.primary }]}>
@@ -189,7 +217,10 @@ function ProfileEditor() {
                         setRemovePhoto(false);
                       }
                     } catch (cause) {
-                      Alert.alert('Foto tidak dapat dipilih', cause instanceof Error ? cause.message : 'Coba lagi.');
+                      Alert.alert(
+                        pick('Foto tidak dapat dipilih', 'Unable to select photo'),
+                        cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
+                      );
                     }
                   }}
                   style={({ pressed }) => [
@@ -199,7 +230,7 @@ function ProfileEditor() {
                 >
                   <Ionicons name="camera-outline" size={16} color={theme.primary} />
                   <Text style={[styles.avatarBtnText, { color: theme.primary }]}>
-                    {previewUri ? 'Ganti foto' : 'Pilih foto'}
+                    {previewUri ? pick('Ganti foto', 'Change photo') : pick('Pilih foto', 'Choose photo')}
                   </Text>
                 </Pressable>
 
@@ -216,7 +247,9 @@ function ProfileEditor() {
                     ]}
                   >
                     <Ionicons name="trash-outline" size={16} color={theme.destructiveInk} />
-                    <Text style={[styles.avatarBtnText, { color: theme.destructiveInk }]}>Hapus</Text>
+                    <Text style={[styles.avatarBtnText, { color: theme.destructiveInk }]}>
+                      {pick('Hapus', 'Remove')}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -225,7 +258,9 @@ function ProfileEditor() {
 
           {/* Identity Card */}
           <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>IDENTITAS AKUN</Text>
+            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
+              {pick('IDENTITAS AKUN', 'ACCOUNT IDENTITY')}
+            </Text>
             <TextField
               label="Username"
               value={username}
@@ -234,34 +269,38 @@ function ProfileEditor() {
               maxLength={24}
             />
             <TextField
-              label="Nama lengkap"
+              label={pick('Nama lengkap', 'Full name')}
               value={fullName}
               onChangeText={setFullName}
-              placeholder="Nama Anda"
-              accessibilityLabel="Nama lengkap"
+              placeholder={pick('Nama Anda', 'Your name')}
+              accessibilityLabel={pick('Nama lengkap', 'Full name')}
               autoCapitalize="words"
             />
           </View>
 
           {/* Organization & Contact Card */}
           <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>ORGANISASI & KONTAK</Text>
+            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
+              {pick('ORGANISASI & KONTAK', 'ORGANIZATION & CONTACT')}
+            </Text>
             <TextField
-              label="Nama organisasi"
+              label={pick('Nama organisasi', 'Organization name')}
               value={organizationName}
               onChangeText={setOrganizationName}
-              placeholder="Nama organisasi"
-              accessibilityLabel="Nama organisasi"
+              placeholder={pick('Nama organisasi', 'Organization name')}
+              accessibilityLabel={pick('Nama organisasi', 'Organization name')}
             />
 
             {types.length ? (
               <View style={styles.field}>
-                <Text style={[styles.label, { color: theme.text }]}>Jenis organisasi</Text>
+                <Text style={[styles.label, { color: theme.text }]}>
+                  {pick('Jenis organisasi', 'Organization type')}
+                </Text>
                 <View style={styles.chips}>
                   {types.map((type) => (
                     <Chip
                       key={type}
-                      label={type}
+                      label={orgTypeLabel(type, lang)}
                       selected={organizationType === type}
                       onPress={() => setOrganizationType(type)}
                     />
@@ -271,20 +310,20 @@ function ProfileEditor() {
             ) : null}
 
             <TextField
-              label="Nomor telepon"
+              label={pick('Nomor telepon', 'Phone number')}
               value={phone}
               onChangeText={setPhone}
               placeholder="0812xxxxxxx"
-              accessibilityLabel="Nomor telepon"
+              accessibilityLabel={pick('Nomor telepon', 'Phone number')}
               keyboardType="phone-pad"
             />
 
             <TextField
-              label="Alamat"
+              label={pick('Alamat', 'Address')}
               value={address}
               onChangeText={setAddress}
-              placeholder="Alamat lengkap"
-              accessibilityLabel="Alamat"
+              placeholder={pick('Alamat lengkap', 'Full address')}
+              accessibilityLabel={pick('Alamat', 'Address')}
               multiline
             />
           </View>
@@ -313,7 +352,7 @@ function ProfileEditor() {
               <>
                 <Ionicons name="checkmark-circle-outline" size={20} color={theme.primaryForeground} />
                 <Text style={[styles.saveBtnText, { color: theme.primaryForeground }]}>
-                  Simpan perubahan
+                  {pick('Simpan perubahan', 'Save changes')}
                 </Text>
               </>
             )}

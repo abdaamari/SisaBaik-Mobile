@@ -10,6 +10,7 @@ import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { searchFilter } from '@/lib/feature-rules';
+import { orderStatusLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type Row = {
@@ -20,23 +21,21 @@ type Row = {
   profiles: { organization_name: string } | null;
 };
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatDateTime(value: string) {
-  return dateTimeFormat.format(new Date(value));
+function formatDateTime(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 }
 
-const STATUS: Record<Row['status'], { label: string; bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
-  pending: { label: 'Menunggu', bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
-  in_transit: { label: 'Sedang dijemput', bg: 'secondary', ink: 'secondaryForeground', dot: 'primary' },
-  completed: { label: 'Selesai', bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
-  cancelled: { label: 'Dibatalkan', bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
+const STATUS: Record<Row['status'], { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
+  pending: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
+  in_transit: { bg: 'secondary', ink: 'secondaryForeground', dot: 'primary' },
+  completed: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
+  cancelled: { bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
 export default function AdminOrders() {
@@ -46,6 +45,7 @@ export default function AdminOrders() {
 
 function OrdersList({ status }: { status?: string }) {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<Row['status'] | 'all'>(
     ['pending', 'in_transit', 'completed', 'cancelled'].includes(status ?? '') ? (status as Row['status']) : 'all'
@@ -82,14 +82,16 @@ function OrdersList({ status }: { status?: string }) {
   );
 
   const pending = loading && !refreshing;
+  const getStatusLabel = (value: Row['status']) =>
+    value === 'pending' ? pick('Menunggu', 'Pending') : orderStatusLabel(value, lang);
 
   const header = (
     <>
       <SearchField
-        label="Cari pesanan"
+        label={pick('Cari pesanan', 'Search orders')}
         value={search}
         onSearch={value => { setSearch(value); setPage(1); }}
-        placeholder="Cari makanan, penyedia, atau mitra..."
+        placeholder={pick('Cari makanan, penyedia, atau mitra...', 'Search food, provider, or partner...')}
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
@@ -125,7 +127,7 @@ function OrdersList({ status }: { status?: string }) {
                   { color: selected ? theme.primaryForeground : theme.text },
                 ]}
               >
-                {item === 'all' ? 'Semua' : STATUS[item].label}
+                {item === 'all' ? pick('Semua', 'All') : getStatusLabel(item)}
               </Text>
             </Pressable>
           );
@@ -134,7 +136,10 @@ function OrdersList({ status }: { status?: string }) {
 
       {!pending && !loadError && data.total > 0 ? (
         <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          Menampilkan {data.rows.length} dari {data.total} pesanan
+          {pick(
+            `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} pesanan`,
+            `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} orders`
+          )}
         </Text>
       ) : null}
 
@@ -143,7 +148,10 @@ function OrdersList({ status }: { status?: string }) {
       ) : loadError ? (
         <Card>
           <Text style={[styles.meta, { color: theme.textSecondary }]}>
-            Pesanan gagal dimuat. Tarik layar untuk mencoba lagi.
+            {pick(
+              'Pesanan gagal dimuat. Tarik layar untuk mencoba lagi.',
+              'Failed to load orders. Pull down to try again.'
+            )}
           </Text>
         </Card>
       ) : data.total === 0 ? (
@@ -152,9 +160,14 @@ function OrdersList({ status }: { status?: string }) {
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
               <Ionicons name="bag-handle-outline" size={26} color={theme.primary} />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada pesanan</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              {pick('Belum ada pesanan', 'No orders yet')}
+            </Text>
             <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-              Tidak ada pesanan yang cocok dengan filter atau pencarian saat ini.
+              {pick(
+                'Tidak ada pesanan yang cocok dengan filter atau pencarian saat ini.',
+                'No orders match your current filter or search.'
+              )}
             </Text>
           </View>
         </Card>
@@ -165,8 +178,11 @@ function OrdersList({ status }: { status?: string }) {
   return (
     <Screen
       back
-      title="Pesanan"
-      description="Pantau seluruh pesanan penjemputan dan penyaluran."
+      title={pick('Pesanan', 'Orders')}
+      description={pick(
+        'Pantau seluruh pesanan penjemputan dan penyaluran.',
+        'Monitor all pickup and distribution orders.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
       list={{
         data: pending || loadError ? [] : data.rows,
@@ -181,11 +197,13 @@ function OrdersList({ status }: { status?: string }) {
                 </View>
                 <View style={styles.titleCopy}>
                   <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
-                    {row.donations?.food_name ?? 'Donasi'}
+                    {row.donations?.food_name ?? pick('Donasi', 'Donation')}
                   </Text>
                   <View style={[styles.statusPill, { backgroundColor: theme[status.bg] }]}>
                     <View style={[styles.statusDot, { backgroundColor: theme[status.dot] }]} />
-                    <Text style={[styles.statusText, { color: theme[status.ink] }]}>{status.label}</Text>
+                    <Text style={[styles.statusText, { color: theme[status.ink] }]}>
+                      {getStatusLabel(row.status)}
+                    </Text>
                   </View>
                 </View>
               </View>
@@ -194,19 +212,22 @@ function OrdersList({ status }: { status?: string }) {
                 <View style={styles.metaRow}>
                   <Ionicons name="storefront-outline" size={14} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    Penyedia: {row.donations?.profiles?.organization_name ?? '-'}
+                    {pick('Penyedia', 'Provider')}: {row.donations?.profiles?.organization_name ?? '-'}
                   </Text>
                 </View>
                 <View style={styles.metaRow}>
                   <Ionicons name="people-outline" size={14} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    Mitra: {row.profiles?.organization_name ?? '-'}
+                    {pick('Mitra', 'Partner')}: {row.profiles?.organization_name ?? '-'}
                   </Text>
                 </View>
                 <View style={styles.metaRow}>
                   <Ionicons name="time-outline" size={14} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    Diklaim {formatDateTime(row.claimed_at)}
+                    {pick(
+                      `Diklaim ${formatDateTime(row.claimed_at, locale)}`,
+                      `Claimed ${formatDateTime(row.claimed_at, locale)}`
+                    )}
                   </Text>
                 </View>
               </View>

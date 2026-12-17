@@ -18,6 +18,7 @@ import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { searchFilter } from '@/lib/feature-rules';
+import { redemptionStatusLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type Row = {
@@ -29,26 +30,25 @@ type Row = {
   profiles: { organization_name: string } | null;
 };
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatDateTime(value: string) {
-  return dateTimeFormat.format(new Date(value));
+function formatDateTime(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 }
 
-const STATUS: Record<Row['status'], { label: string; bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
-  pending: { label: 'Menunggu', bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
-  fulfilled: { label: 'Selesai', bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
-  cancelled: { label: 'Dibatalkan', bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
+const STATUS: Record<Row['status'], { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
+  pending: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
+  fulfilled: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
+  cancelled: { bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
 export default function AdminRedemptions() {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | Row['status']>('pending');
@@ -83,6 +83,8 @@ export default function AdminRedemptions() {
   );
 
   const pending = loading && !refreshing;
+  const getStatusLabel = (value: Row['status']) =>
+    redemptionStatusLabel(value === 'fulfilled' ? 'completed' : value, lang);
 
   const updateStatus = async (row: Row, status: 'fulfilled' | 'cancelled') => {
     if (busyId) return;
@@ -98,21 +100,29 @@ export default function AdminRedemptions() {
       if (error) throw error;
       await load();
     } catch (error) {
-      Alert.alert('Gagal memperbarui penukaran', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal memperbarui penukaran', 'Failed to update redemption'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusyId(null);
     }
   };
 
   const confirm = (row: Row, status: 'fulfilled' | 'cancelled') => {
-    const label = status === 'fulfilled' ? 'Selesaikan' : 'Batalkan';
+    const label = status === 'fulfilled' ? pick('Selesaikan', 'Complete') : pick('Batalkan', 'Cancel');
     Alert.alert(
-      `${label} penukaran?`,
+      status === 'fulfilled'
+        ? pick('Selesaikan penukaran?', 'Complete redemption?')
+        : pick('Batalkan penukaran?', 'Cancel redemption?'),
       status === 'cancelled'
-        ? 'Poin akan dikembalikan ke penyedia.'
-        : 'Pastikan hadiah sudah diserahkan. Stok akan dikurangi.',
+        ? pick('Poin akan dikembalikan ke penyedia.', 'Points will be refunded to the provider.')
+        : pick(
+            'Pastikan hadiah sudah diserahkan. Stok akan dikurangi.',
+            'Make sure the reward has been handed over. Stock will be deducted.'
+          ),
       [
-        { text: 'Kembali', style: 'cancel' },
+        { text: pick('Kembali', 'Back'), style: 'cancel' },
         {
           text: label,
           style: status === 'cancelled' ? 'destructive' : 'default',
@@ -123,17 +133,17 @@ export default function AdminRedemptions() {
   };
 
   const filters: { value: 'all' | Row['status']; label: string }[] = [
-    { value: 'pending', label: 'Menunggu' },
-    { value: 'fulfilled', label: 'Selesai' },
-    { value: 'cancelled', label: 'Dibatalkan' },
-    { value: 'all', label: 'Semua' },
+    { value: 'pending', label: getStatusLabel('pending') },
+    { value: 'fulfilled', label: getStatusLabel('fulfilled') },
+    { value: 'cancelled', label: getStatusLabel('cancelled') },
+    { value: 'all', label: pick('Semua', 'All') },
   ];
 
   const header = (
     <>
       <SearchField
-        label="Cari nama hadiah atau organisasi penyedia"
-        placeholder="Cari hadiah atau organisasi..."
+        label={pick('Cari nama hadiah atau organisasi penyedia', 'Search reward name or provider organization')}
+        placeholder={pick('Cari hadiah atau organisasi...', 'Search reward or organization...')}
         value={search}
         onSearch={value => { setSearch(value); setPage(1); }}
       />
@@ -180,7 +190,10 @@ export default function AdminRedemptions() {
 
       {!pending && !error && data.total > 0 ? (
         <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          Menampilkan {data.rows.length} dari {data.total} permintaan
+          {pick(
+            `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} permintaan`,
+            `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} requests`
+          )}
         </Text>
       ) : null}
 
@@ -194,9 +207,14 @@ export default function AdminRedemptions() {
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
               <Ionicons name="ticket-outline" size={26} color={theme.primary} />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Tidak ada penukaran</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              {pick('Tidak ada penukaran', 'No redemptions')}
+            </Text>
             <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-              Tidak ada permintaan penukaran hadiah untuk filter ini.
+              {pick(
+                'Tidak ada permintaan penukaran hadiah untuk filter ini.',
+                'No reward redemption requests match this filter.'
+              )}
             </Text>
           </View>
         </Card>
@@ -207,8 +225,11 @@ export default function AdminRedemptions() {
   return (
     <Screen
       back
-      title="Penukaran hadiah"
-      description="Setujui atau batalkan permintaan penukaran poin penyedia."
+      title={pick('Penukaran hadiah', 'Reward redemptions')}
+      description={pick(
+        'Setujui atau batalkan permintaan penukaran poin penyedia.',
+        'Approve or cancel provider point redemption requests.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
       list={{
         data: pending || error ? [] : data.rows,
@@ -224,19 +245,19 @@ export default function AdminRedemptions() {
                 </View>
                 <View style={styles.titleCopy}>
                   <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
-                    {row.rewards?.name ?? 'Hadiah'}
+                    {row.rewards?.name ?? pick('Hadiah', 'Reward')}
                   </Text>
                   <View style={styles.pillsRow}>
                     <View style={[styles.statusPill, { backgroundColor: theme[status.bg] }]}>
                       <View style={[styles.statusDot, { backgroundColor: theme[status.dot] }]} />
                       <Text style={[styles.statusText, { color: theme[status.ink] }]}>
-                        {status.label}
+                        {getStatusLabel(row.status)}
                       </Text>
                     </View>
                     <View style={[styles.pointsPill, { backgroundColor: theme.secondary }]}>
                       <Ionicons name="sparkles" size={12} color={theme.primary} />
                       <Text style={[styles.pointsText, { color: theme.secondaryForeground }]}>
-                        {row.points_spent} poin
+                        {row.points_spent.toLocaleString(locale)} {pick('poin', 'points')}
                       </Text>
                     </View>
                   </View>
@@ -247,13 +268,13 @@ export default function AdminRedemptions() {
                 <View style={styles.metaRow}>
                   <Ionicons name="storefront-outline" size={14} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {row.profiles?.organization_name ?? 'Penyedia'}
+                    {row.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
                   </Text>
                 </View>
                 <View style={styles.metaRow}>
                   <Ionicons name="time-outline" size={14} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {formatDateTime(row.created_at)}
+                    {formatDateTime(row.created_at, locale)}
                   </Text>
                 </View>
               </View>
@@ -274,7 +295,9 @@ export default function AdminRedemptions() {
                     ) : (
                       <>
                         <Ionicons name="checkmark-circle-outline" size={17} color={theme.primaryForeground} />
-                        <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>Selesaikan</Text>
+                        <Text style={[styles.buttonLabel, { color: theme.primaryForeground }]}>
+                          {pick('Selesaikan', 'Complete')}
+                        </Text>
                       </>
                     )}
                   </Pressable>
@@ -289,7 +312,9 @@ export default function AdminRedemptions() {
                     ]}
                   >
                     <Ionicons name="close-circle-outline" size={17} color={theme.destructiveInk} />
-                    <Text style={[styles.buttonLabel, { color: theme.destructiveInk }]}>Batalkan</Text>
+                    <Text style={[styles.buttonLabel, { color: theme.destructiveInk }]}>
+                      {pick('Batalkan', 'Cancel')}
+                    </Text>
                   </Pressable>
                 </View>
               ) : null}

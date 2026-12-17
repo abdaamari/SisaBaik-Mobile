@@ -1,20 +1,18 @@
 import { useSyncExternalStore } from 'react';
-import { useColorScheme as useRNColorScheme } from 'react-native';
 
-/**
- * To support static rendering, this value needs to be re-calculated on the client side for web
- */
+import { useThemePreference } from '@/lib/theme-preference';
+
 const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
 export function useColorScheme() {
   const hasHydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
-  const colorScheme = useRNColorScheme();
+  const { resolvedScheme } = useThemePreference();
 
   if (hasHydrated) {
-    return colorScheme;
+    return resolvedScheme;
   }
 
-  return 'light';
+  return 'light' as const;
 }

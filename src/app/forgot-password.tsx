@@ -6,14 +6,17 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountHeader, accountStyles } from '@/components/account-header';
+import { AppBackground } from '@/components/app-background';
 import { PrimaryButton, TextField } from '@/components/form';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 export default function ForgotPassword() {
   const theme = useTheme();
   const router = useRouter();
+  const { pick } = useLanguage();
 
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +26,7 @@ export default function ForgotPassword() {
   const handleSubmit = async () => {
     const cleanEmail = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-      setError('Format email belum benar.');
+      setError(pick('Format email belum benar.', 'Invalid email format.'));
       return;
     }
 
@@ -34,12 +37,22 @@ export default function ForgotPassword() {
         redirectTo: Linking.createURL('reset-password'),
       });
       if (resetError) {
-        setError('Tautan reset belum dapat dikirim. Coba lagi beberapa saat.');
+        setError(
+          pick(
+            'Tautan reset belum dapat dikirim. Coba lagi beberapa saat.',
+            'Could not send reset link yet. Please try again shortly.'
+          )
+        );
         return;
       }
       setSentTo(cleanEmail);
     } catch {
-      setError('Terjadi gangguan jaringan. Periksa koneksi lalu coba lagi.');
+      setError(
+        pick(
+          'Terjadi gangguan jaringan. Periksa koneksi lalu coba lagi.',
+          'Network error. Check your connection and try again.'
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -47,6 +60,7 @@ export default function ForgotPassword() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AppBackground />
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[accountStyles.content, styles.content]} keyboardShouldPersistTaps="handled">
           <AccountHeader fallback="/login" />
@@ -56,23 +70,38 @@ export default function ForgotPassword() {
               <View style={[styles.mark, { backgroundColor: theme.freshSoft }]}>
                 <Ionicons name="mail-open-outline" size={30} color={theme.freshInk} />
               </View>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>Cek email Anda</Text>
+              <Text style={[styles.cardTitle, { color: theme.text }]}>
+                {pick('Cek email Anda', 'Check your email')}
+              </Text>
               <Text style={[styles.cardBody, { color: theme.textSecondary }]}>
-                Jika <Text style={{ fontFamily: jakartaFont('bold'), color: theme.text }}>{sentTo}</Text> terdaftar, kami sudah mengirim tautan untuk mengatur ulang password.
+                {pick('Jika ', 'If ')}
+                <Text style={{ fontFamily: jakartaFont('bold'), color: theme.text }}>{sentTo}</Text>
+                {pick(
+                  ' terdaftar, kami sudah mengirim tautan untuk mengatur ulang password.',
+                  ' is registered, we have sent a link to reset your password.'
+                )}
               </Text>
               <Text style={[styles.cardHint, { color: theme.textSecondary }]}>
-                Buka tautan tersebut untuk kembali ke aplikasi dan membuat password baru.
+                {pick(
+                  'Buka tautan tersebut untuk kembali ke aplikasi dan membuat password baru.',
+                  'Open the link to return to the app and create a new password.'
+                )}
               </Text>
               <View style={styles.fullWidth}>
-                <PrimaryButton label="Kembali ke login" onPress={() => router.replace('/login')} />
+                <PrimaryButton label={pick('Kembali ke login', 'Back to sign in')} onPress={() => router.replace('/login')} />
               </View>
             </View>
           ) : (
             <>
               <View style={styles.header}>
-                <Text style={[accountStyles.title, { color: theme.text }]}>Lupa password?</Text>
+                <Text style={[accountStyles.title, { color: theme.text }]}>
+                  {pick('Lupa password?', 'Forgot password?')}
+                </Text>
                 <Text style={[styles.description, { color: theme.textSecondary }]}>
-                  Masukkan email terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang password Anda.
+                  {pick(
+                    'Masukkan email terdaftar. Kami akan mengirimkan tautan untuk mengatur ulang password Anda.',
+                    'Enter your registered email. We will send a link to reset your password.'
+                  )}
                 </Text>
               </View>
 
@@ -81,7 +110,7 @@ export default function ForgotPassword() {
                   label="Email"
                   value={email}
                   onChangeText={setEmail}
-                  placeholder="nama@contoh.com"
+                  placeholder={pick('nama@contoh.com', 'name@example.com')}
                   accessibilityLabel="Email"
                   autoCapitalize="none"
                   autoComplete="email"
@@ -99,8 +128,8 @@ export default function ForgotPassword() {
                   </View>
                 ) : null}
 
-                <PrimaryButton label="Kirim link reset" onPress={handleSubmit} loading={submitting} />
-                <PrimaryButton label="Kembali ke login" variant="outline" onPress={() => router.replace('/login')} />
+                <PrimaryButton label={pick('Kirim link reset', 'Send reset link')} onPress={handleSubmit} loading={submitting} />
+                <PrimaryButton label={pick('Kembali ke login', 'Back to sign in')} variant="outline" onPress={() => router.replace('/login')} />
               </View>
             </>
           )}

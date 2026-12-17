@@ -9,7 +9,16 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
-import { ROLE_LABEL, useAuth } from '@/lib/auth';
+import { useAuth } from '@/lib/auth';
+import { hapticSelection } from '@/lib/haptics';
+import {
+  orgTypeLabel,
+  roleLabel,
+  themeLabel,
+  useLanguage,
+  type Language,
+} from '@/lib/i18n';
+import { useThemePreference, type ThemePreference } from '@/lib/theme-preference';
 import { Screen } from './screen';
 
 type DetailRowItem = {
@@ -24,6 +33,8 @@ export function ProfileScreen() {
   const isDark = scheme === 'dark';
   const router = useRouter();
   const { profile, session, signOut } = useAuth();
+  const { preference, setPreference } = useThemePreference();
+  const { lang, setLang, pick } = useLanguage();
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -35,33 +46,49 @@ export function ProfileScreen() {
       await signOut();
       setConfirmingSignOut(false);
     } catch {
-      Alert.alert('Gagal keluar', 'Tidak bisa keluar dari akun. Coba lagi.');
+      Alert.alert(
+        pick('Gagal keluar', 'Sign out failed'),
+        pick('Tidak bisa keluar dari akun. Coba lagi.', 'Unable to sign out of your account. Please try again.')
+      );
     } finally {
       setSigningOut(false);
     }
   };
 
-  const displayName = profile.full_name || profile.organization_name || 'Pengguna';
+  const displayName = profile.full_name || profile.organization_name || pick('Pengguna', 'User');
   const initial = displayName.slice(0, 1).toUpperCase();
   const heroBg = isDark ? '#17325C' : theme.primary;
 
   const details: DetailRowItem[] = [
-    { icon: 'at-outline', label: 'Username', value: profile.username ? `@${profile.username}` : 'Belum diatur' },
-    { icon: 'business-outline', label: 'Organisasi', value: profile.organization_name },
+    {
+      icon: 'at-outline',
+      label: 'Username',
+      value: profile.username ? `@${profile.username}` : pick('Belum diatur', 'Not set'),
+    },
+    { icon: 'business-outline', label: pick('Organisasi', 'Organization'), value: profile.organization_name },
     ...(profile.organization_type
-      ? [{ icon: 'pricetag-outline' as const, label: 'Jenis organisasi', value: profile.organization_type }]
+      ? [
+          {
+            icon: 'pricetag-outline' as const,
+            label: pick('Jenis organisasi', 'Organization type'),
+            value: orgTypeLabel(profile.organization_type, lang),
+          },
+        ]
       : []),
     { icon: 'mail-outline', label: 'Email', value: session?.user.email ?? '-' },
     ...(profile.phone
-      ? [{ icon: 'call-outline' as const, label: 'Telepon', value: profile.phone }]
+      ? [{ icon: 'call-outline' as const, label: pick('Telepon', 'Phone'), value: profile.phone }]
       : []),
     ...(profile.address
-      ? [{ icon: 'location-outline' as const, label: 'Alamat', value: profile.address }]
+      ? [{ icon: 'location-outline' as const, label: pick('Alamat', 'Address'), value: profile.address }]
       : []),
   ];
 
   return (
-    <Screen title="Profil saya" description="Kelola informasi akun dan organisasi Anda.">
+    <Screen
+      title={pick('Profil saya', 'My profile')}
+      description={pick('Kelola informasi akun dan organisasi Anda.', 'Manage your account and organization details.')}
+    >
       {/* Hero Profile Card */}
       <View
         style={[
@@ -94,7 +121,7 @@ export function ProfileScreen() {
                 source={profile.avatar_url}
                 contentFit="cover"
                 style={styles.avatar}
-                accessibilityLabel="Foto profil"
+                accessibilityLabel={pick('Foto profil', 'Profile photo')}
               />
             ) : (
               <View style={styles.avatarFallback}>
@@ -105,7 +132,7 @@ export function ProfileScreen() {
 
           <View style={styles.identityCopy}>
             <View style={styles.rolePill}>
-              <Text style={styles.rolePillText}>{ROLE_LABEL[profile.role]}</Text>
+              <Text style={styles.rolePillText}>{roleLabel(profile.role, lang)}</Text>
             </View>
             <Text style={styles.name} numberOfLines={2}>
               {displayName}
@@ -126,8 +153,12 @@ export function ProfileScreen() {
                   <Ionicons name="sparkles" size={16} color="#FFEBB7" />
                 </View>
                 <View>
-                  <Text style={styles.heroStripLabel}>Saldo poin kebaikan</Text>
-                  <Text style={styles.heroStripValue}>{profile.points} poin</Text>
+                  <Text style={styles.heroStripLabel}>
+                    {pick('Saldo poin kebaikan', 'Goodness points balance')}
+                  </Text>
+                  <Text style={styles.heroStripValue}>
+                    {profile.points} {pick('poin', 'points')}
+                  </Text>
                 </View>
               </View>
               <Pressable
@@ -135,7 +166,7 @@ export function ProfileScreen() {
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.heroStripLink, { opacity: pressed ? 0.78 : 1 }]}
               >
-                <Text style={styles.heroStripLinkText}>Hadiah</Text>
+                <Text style={styles.heroStripLinkText}>{pick('Hadiah', 'Rewards')}</Text>
                 <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
               </Pressable>
             </>
@@ -148,9 +179,13 @@ export function ProfileScreen() {
                 ]}
               />
               <View>
-                <Text style={styles.heroStripLabel}>Status verifikasi mitra</Text>
+                <Text style={styles.heroStripLabel}>
+                  {pick('Status verifikasi mitra', 'Partner verification status')}
+                </Text>
                 <Text style={styles.heroStripValue}>
-                  {profile.is_verified ? 'Terverifikasi' : 'Menunggu verifikasi Admin'}
+                  {profile.is_verified
+                    ? pick('Terverifikasi', 'Verified')
+                    : pick('Menunggu verifikasi Admin', 'Pending Admin verification')}
                 </Text>
               </View>
             </View>
@@ -160,8 +195,10 @@ export function ProfileScreen() {
                 <Ionicons name="shield-checkmark" size={16} color="#FFEBB7" />
               </View>
               <View>
-                <Text style={styles.heroStripLabel}>Akses peran</Text>
-                <Text style={styles.heroStripValue}>Administrator SisaBaik</Text>
+                <Text style={styles.heroStripLabel}>{pick('Akses peran', 'Role access')}</Text>
+                <Text style={styles.heroStripValue}>
+                  {pick('Administrator SisaBaik', 'SisaBaik Administrator')}
+                </Text>
               </View>
             </View>
           )}
@@ -170,7 +207,7 @@ export function ProfileScreen() {
 
       {/* Account & Organization Details */}
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
-        Informasi akun
+        {pick('Informasi akun', 'Account details')}
       </Text>
       <View
         style={[
@@ -180,7 +217,7 @@ export function ProfileScreen() {
       >
         {details.map((item, index) => (
           <View
-            key={item.label}
+            key={item.icon}
             style={[
               styles.detailRow,
               index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
@@ -197,6 +234,100 @@ export function ProfileScreen() {
         ))}
       </View>
 
+      {/* Appearance / Theme Switcher */}
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
+        {pick('Tampilan Aplikasi', 'App Appearance')}
+      </Text>
+      <View style={[styles.themeCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <View style={[styles.themeSegment, { backgroundColor: theme.muted, borderColor: theme.border }]}>
+          {(
+            [
+              { value: 'system', icon: 'phone-portrait-outline' },
+              { value: 'light', icon: 'sunny-outline' },
+              { value: 'dark', icon: 'moon-outline' },
+            ] as { value: ThemePreference; icon: keyof typeof Ionicons.glyphMap }[]
+          ).map((option) => {
+            const active = preference === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => {
+                  hapticSelection();
+                  setPreference(option.value);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active, checked: active }}
+                style={[
+                  styles.themeOption,
+                  active && [styles.themeOptionActive, { backgroundColor: theme.card }],
+                ]}
+              >
+                <Ionicons
+                  name={option.icon}
+                  size={16}
+                  color={active ? theme.primary : theme.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.themeOptionText,
+                    { color: active ? theme.primary : theme.textSecondary },
+                  ]}
+                >
+                  {themeLabel(option.value, lang)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Language Switcher */}
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
+        {pick('Bahasa Aplikasi', 'App Language')}
+      </Text>
+      <View style={[styles.themeCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <View style={[styles.themeSegment, { backgroundColor: theme.muted, borderColor: theme.border }]}>
+          {(
+            [
+              { value: 'id', label: 'Bahasa Indonesia' },
+              { value: 'en', label: 'English' },
+            ] as { value: Language; label: string }[]
+          ).map((option) => {
+            const active = lang === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => {
+                  hapticSelection();
+                  setLang(option.value);
+                }}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active, checked: active }}
+                style={[
+                  styles.themeOption,
+                  active && [styles.themeOptionActive, { backgroundColor: theme.card }],
+                ]}
+              >
+                <Ionicons
+                  name="language-outline"
+                  size={16}
+                  color={active ? theme.primary : theme.textSecondary}
+                />
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.themeOptionText,
+                    { color: active ? theme.primary : theme.textSecondary },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
       {/* Actions */}
       <View style={styles.actionsGroup}>
         <Pressable
@@ -209,7 +340,7 @@ export function ProfileScreen() {
         >
           <Ionicons name="create-outline" size={19} color={theme.primaryForeground} />
           <Text style={[styles.primaryActionLabel, { color: theme.primaryForeground }]}>
-            Edit profil
+            {pick('Edit profil', 'Edit profile')}
           </Text>
         </Pressable>
 
@@ -227,7 +358,7 @@ export function ProfileScreen() {
         >
           <Ionicons name="log-out-outline" size={19} color={theme.destructiveInk} />
           <Text style={[styles.signOutLabel, { color: theme.destructiveInk }]}>
-            Keluar dari akun
+            {pick('Keluar dari akun', 'Sign out')}
           </Text>
         </Pressable>
       </View>
@@ -236,13 +367,19 @@ export function ProfileScreen() {
         visible={confirmingSignOut}
         tone="danger"
         icon="log-out-outline"
-        title="Keluar dari akun?"
+        title={pick('Keluar dari akun?', 'Sign out of your account?')}
         subtitle={session?.user.email ?? displayName}
         bullets={[
-          { icon: 'lock-closed-outline', text: 'Anda perlu masuk kembali dengan email atau Google untuk mengakses SisaBaik.' },
+          {
+            icon: 'lock-closed-outline',
+            text: pick(
+              'Anda perlu masuk kembali dengan email atau Google untuk mengakses SisaBaik.',
+              'You will need to sign in again with email or Google to access SisaBaik.'
+            ),
+          },
         ]}
-        confirmLabel="Ya, keluar sekarang"
-        cancelLabel="Batal"
+        confirmLabel={pick('Ya, keluar sekarang', 'Yes, sign out')}
+        cancelLabel={pick('Batal', 'Cancel')}
         loading={signingOut}
         onConfirm={handleSignOut}
         onClose={() => setConfirmingSignOut(false)}
@@ -439,6 +576,44 @@ const styles = StyleSheet.create({
     fontFamily: jakartaFont('semibold'),
     fontSize: 15,
     lineHeight: 21,
+  },
+  themeCard: {
+    borderRadius: Theme.radiusXL,
+    borderWidth: 1,
+    padding: 10,
+    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
+  },
+  themeSegment: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 4,
+  },
+  themeOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  themeOptionActive: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0E2447',
+        shadowOpacity: 0.08,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 2 },
+      default: { boxShadow: '0 2px 6px rgba(14, 36, 71, 0.08)' },
+    }),
+  },
+  themeOptionText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 13,
   },
 
   actionsGroup: {

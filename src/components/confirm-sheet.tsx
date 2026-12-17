@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticImpact, hapticWarning } from '@/lib/haptics';
+import { useLanguage } from '@/lib/i18n';
 
 export type ConfirmSheetTone = 'primary' | 'danger' | 'warning' | 'success';
 
@@ -35,13 +36,15 @@ export function ConfirmSheet({
   subtitle,
   bullets,
   confirmLabel,
-  cancelLabel = 'Batal',
+  cancelLabel,
   loading = false,
   onConfirm,
   onClose,
 }: ConfirmSheetProps) {
   const theme = useTheme();
+  const { pick } = useLanguage();
   const { bottom } = useSafeAreaInsets();
+  const resolvedCancelLabel = cancelLabel ?? pick('Batal', 'Cancel');
 
   const palette =
     tone === 'danger'
@@ -83,7 +86,7 @@ export function ConfirmSheet({
           style={styles.backdrop}
           onPress={handleClose}
           accessibilityRole="button"
-          accessibilityLabel="Tutup dialog"
+          accessibilityLabel={pick('Tutup dialog', 'Close dialog')}
         />
 
         <View
@@ -158,7 +161,7 @@ export function ConfirmSheet({
                 },
               ]}
             >
-              <Text style={[styles.cancelText, { color: theme.text }]}>{cancelLabel}</Text>
+              <Text style={[styles.cancelText, { color: theme.text }]}>{resolvedCancelLabel}</Text>
             </Pressable>
           </View>
         </View>

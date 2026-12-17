@@ -16,6 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { fontFamily, jakartaFont, MaxContentWidth, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useLanguage } from '@/lib/i18n';
+import { AppBackground } from './app-background';
 import { NotificationBell } from './notification-bell';
 
 export function Screen<T extends { id: string }>({
@@ -35,6 +37,7 @@ export function Screen<T extends { id: string }>({
 }) {
   const theme = useTheme();
   const router = useRouter();
+  const { pick } = useLanguage();
   const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
   const contentStyle = tabBarHeight > 0
     ? [styles.content, { paddingBottom: 36 + tabBarHeight }]
@@ -45,7 +48,7 @@ export function Screen<T extends { id: string }>({
       <View style={styles.header}>
         <View style={styles.titleRow}>
           {back ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Kembali" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={styles.back}>
+            <Pressable accessibilityRole="button" accessibilityLabel={pick('Kembali', 'Back')} onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={styles.back}>
               <Ionicons name="arrow-back" size={24} color={theme.primary} />
             </Pressable>
           ) : null}
@@ -70,6 +73,7 @@ export function Screen<T extends { id: string }>({
       edges={tabBarHeight > 0 ? ['top', 'left', 'right'] : undefined}
       style={[styles.safe, { backgroundColor: theme.background }]}
     >
+      <AppBackground />
       {list ? (
         <FlatList
           {...scrollProps}
@@ -96,6 +100,7 @@ function Separator() {
 
 export function ListSkeleton() {
   const theme = useTheme();
+  const { pick } = useLanguage();
   const reducedMotion = useReducedMotion();
   const shimmer = useSharedValue(1);
 
@@ -121,7 +126,7 @@ export function ListSkeleton() {
   }));
 
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel="Memuat data" style={styles.group}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={pick('Memuat data', 'Loading data')} style={styles.group}>
       {[0, 1, 2].map(index => (
         <Card key={index}>
           <Animated.View style={[styles.skeletonRow, pulseStyle]}>

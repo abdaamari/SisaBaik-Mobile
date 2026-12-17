@@ -17,6 +17,7 @@ import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { searchFilter } from '@/lib/feature-rules';
+import { orgTypeLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type PendingPartner = {
@@ -28,18 +29,17 @@ type PendingPartner = {
   created_at: string;
 };
 
-const dateFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-
-function formatDate(value: string) {
-  return dateFormat.format(new Date(value));
+function formatDate(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(value));
 }
 
 export default function AdminVerification() {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -71,12 +71,15 @@ export default function AdminVerification() {
 
   const verify = (partner: PendingPartner) => {
     Alert.alert(
-      'Verifikasi mitra ini?',
-      `${partner.organization_name} akan dapat mengklaim donasi setelah diverifikasi.`,
+      pick('Verifikasi mitra ini?', 'Verify this partner?'),
+      pick(
+        `${partner.organization_name} akan dapat mengklaim donasi setelah diverifikasi.`,
+        `${partner.organization_name} will be able to claim donations once verified.`
+      ),
       [
-        { text: 'Batal', style: 'cancel' },
+        { text: pick('Batal', 'Cancel'), style: 'cancel' },
         {
-          text: 'Verifikasi',
+          text: pick('Verifikasi', 'Verify'),
           onPress: async () => {
             setBusyId(partner.id);
             try {
@@ -86,10 +89,15 @@ export default function AdminVerification() {
               } as never);
               if (error) throw error;
               const result = data as { success?: boolean; error?: string } | null;
-              if (result?.success === false) throw new Error(result.error ?? 'Verifikasi gagal.');
+              if (result?.success === false) {
+                throw new Error(result.error ?? pick('Verifikasi gagal.', 'Verification failed.'));
+              }
               await refresh();
             } catch (error) {
-              Alert.alert('Gagal memverifikasi mitra', error instanceof Error ? error.message : 'Coba lagi.');
+              Alert.alert(
+                pick('Gagal memverifikasi mitra', 'Failed to verify partner'),
+                error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+              );
             } finally {
               setBusyId(null);
             }
@@ -102,15 +110,18 @@ export default function AdminVerification() {
   const header = (
     <>
       <SearchField
-        label="Cari mitra"
+        label={pick('Cari mitra', 'Search partners')}
         value={search}
         onSearch={value => { setSearch(value); setPage(1); }}
-        placeholder="Cari nama organisasi, jenis, alamat..."
+        placeholder={pick('Cari nama organisasi, jenis, alamat...', 'Search organization, type, address...')}
       />
 
       {!pending && !loadError && data.total > 0 ? (
         <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          {data.total} mitra menunggu verifikasi
+          {pick(
+            `${data.total.toLocaleString(locale)} mitra menunggu verifikasi`,
+            `${data.total.toLocaleString(locale)} ${data.total === 1 ? 'partner' : 'partners'} awaiting verification`
+          )}
         </Text>
       ) : null}
 
@@ -118,9 +129,11 @@ export default function AdminVerification() {
         <ListSkeleton />
       ) : loadError ? (
         <Card>
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>Daftar mitra gagal dimuat</Text>
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>
+            {pick('Daftar mitra gagal dimuat', 'Failed to load partners')}
+          </Text>
           <Text style={[styles.meta, { color: theme.textSecondary }]}>{loadError}</Text>
-          <PrimaryButton label="Muat ulang" variant="outline" onPress={refresh} loading={loading} />
+          <PrimaryButton label={pick('Muat ulang', 'Reload')} variant="outline" onPress={refresh} loading={loading} />
         </Card>
       ) : data.total === 0 ? (
         <Card>
@@ -138,12 +151,20 @@ export default function AdminVerification() {
               />
             </View>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>
-              {search ? 'Mitra tidak ditemukan' : 'Semua mitra sudah terverifikasi'}
+              {search
+                ? pick('Mitra tidak ditemukan', 'No partners found')
+                : pick('Semua mitra sudah terverifikasi', 'All partners are verified')}
             </Text>
             <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
               {search
-                ? 'Coba kata kunci lain untuk mencari pendaftaran mitra.'
-                : 'Tidak ada pendaftaran mitra baru yang menunggu persetujuan saat ini.'}
+                ? pick(
+                    'Coba kata kunci lain untuk mencari pendaftaran mitra.',
+                    'Try another keyword to search partner registrations.'
+                  )
+                : pick(
+                    'Tidak ada pendaftaran mitra baru yang menunggu persetujuan saat ini.',
+                    'No new partner registrations are awaiting approval right now.'
+                  )}
             </Text>
           </View>
         </Card>
@@ -154,8 +175,11 @@ export default function AdminVerification() {
   return (
     <Screen
       back
-      title="Verifikasi mitra"
-      description="Periksa pendaftaran mitra sebelum mereka dapat mengklaim donasi."
+      title={pick('Verifikasi mitra', 'Partner verification')}
+      description={pick(
+        'Periksa pendaftaran mitra sebelum mereka dapat mengklaim donasi.',
+        'Review partner registrations before they can claim donations.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} />}
       list={{
         data: pending || loadError ? [] : data.rows,
@@ -175,12 +199,14 @@ export default function AdminVerification() {
                   <View style={styles.pillsRow}>
                     <View style={[styles.statusPill, { backgroundColor: theme.soonSoft }]}>
                       <View style={[styles.statusDot, { backgroundColor: theme.soon }]} />
-                      <Text style={[styles.statusText, { color: theme.soonInk }]}>Menunggu</Text>
+                      <Text style={[styles.statusText, { color: theme.soonInk }]}>
+                        {pick('Menunggu', 'Pending')}
+                      </Text>
                     </View>
                     {partner.organization_type ? (
                       <View style={[styles.typePill, { backgroundColor: theme.muted }]}>
                         <Text style={[styles.typePillText, { color: theme.textSecondary }]}>
-                          {partner.organization_type}
+                          {orgTypeLabel(partner.organization_type, lang)}
                         </Text>
                       </View>
                     ) : null}
@@ -192,19 +218,22 @@ export default function AdminVerification() {
                 <View style={styles.detailRow}>
                   <Ionicons name="location-outline" size={15} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {partner.address || 'Alamat belum diisi'}
+                    {partner.address || pick('Alamat belum diisi', 'Address not provided')}
                   </Text>
                 </View>
                 <View style={styles.detailRow}>
                   <Ionicons name="call-outline" size={15} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    {partner.phone || 'Telepon belum diisi'}
+                    {partner.phone || pick('Telepon belum diisi', 'Phone not provided')}
                   </Text>
                 </View>
                 <View style={styles.detailRow}>
                   <Ionicons name="calendar-outline" size={15} color={theme.textSecondary} />
                   <Text style={[styles.meta, { color: theme.textSecondary }]}>
-                    Mendaftar {formatDate(partner.created_at)}
+                    {pick(
+                      `Mendaftar ${formatDate(partner.created_at, locale)}`,
+                      `Registered ${formatDate(partner.created_at, locale)}`
+                    )}
                   </Text>
                 </View>
               </View>
@@ -227,7 +256,7 @@ export default function AdminVerification() {
                   <>
                     <Ionicons name="shield-checkmark-outline" size={18} color={theme.primaryForeground} />
                     <Text style={[styles.verifyBtnText, { color: theme.primaryForeground }]}>
-                      Verifikasi mitra
+                      {pick('Verifikasi mitra', 'Verify partner')}
                     </Text>
                   </>
                 )}

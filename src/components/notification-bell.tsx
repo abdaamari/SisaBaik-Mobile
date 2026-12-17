@@ -15,6 +15,7 @@ import Animated, {
 import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { useLanguage } from '@/lib/i18n';
 import { useNotifications } from '@/lib/notifications';
 
 export function NotificationBell() {
@@ -22,6 +23,7 @@ export function NotificationBell() {
   const router = useRouter();
   const { profile } = useAuth();
   const { unreadCount } = useNotifications();
+  const { pick } = useLanguage();
   const reducedMotion = useReducedMotion();
 
   const pressScale = useSharedValue(1);
@@ -56,7 +58,7 @@ export function NotificationBell() {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Notifikasi, ${unreadCount} belum dibaca`}
+      accessibilityLabel={pick(`Notifikasi, ${unreadCount} belum dibaca`, `Notifications, ${unreadCount} unread`)}
       onPress={() => router.push('/notifications')}
       onPressIn={() => pressScale.set(reducedMotion ? 0.96 : withTiming(0.9, { duration: 80 }))}
       onPressOut={() => pressScale.set(reducedMotion ? 1 : withSpring(1, { damping: 14, stiffness: 300 }))}

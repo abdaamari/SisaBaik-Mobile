@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,6 +22,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { redemptionStatusLabel, useLanguage } from '@/lib/i18n';
 import { getPointTotals } from '@/lib/point-totals';
 import { supabase } from '@/lib/supabase';
 
@@ -52,34 +53,41 @@ type Redemption = {
 
 type RewardsTab = 'catalog' | 'redemptions' | 'history';
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatDate(value: string) {
-  return dateTimeFormat.format(new Date(value));
-}
-
-const REDEEM_STATUS: Record<
+const REDEEM_STATUS_TONE: Record<
   Redemption['status'],
-  { label: string; bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }
+  { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }
 > = {
-  pending: { label: 'Menunggu', bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
-  fulfilled: { label: 'Selesai', bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
-  cancelled: { label: 'Dibatalkan', bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
+  pending: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
+  fulfilled: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
+  cancelled: { bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
 export default function ProviderRewards() {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const toast = useToast();
   const scheme = useColorScheme();
   const isDark = scheme === 'dark';
   const { session, refreshProfile } = useAuth();
   const userId = session?.user.id;
+
+  const dateTimeFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [locale]
+  );
+
+  const formatDate = (value: string) => dateTimeFormat.format(new Date(value));
+  const getRedeemStatusLabel = (status: Redemption['status']) =>
+    status === 'fulfilled'
+      ? redemptionStatusLabel('completed', lang)
+      : redemptionStatusLabel(status, lang);
 
   const [activeTab, setActiveTab] = useState<RewardsTab>('catalog');
   const [txPage, setTxPage] = useState(1);
@@ -102,7 +110,7 @@ export default function ProviderRewards() {
   const { data, loading, refreshing, error, refresh: load } = useLoad(
     useCallback(
       async (signal: AbortSignal) => {
-        if (!userId) throw new Error('Silakan masuk.');
+        if (!userId) throw new Error(pick('Silakan masuk.', 'Please sign in.'));
         const [profileResult, rewardsResult, txResult, redemptionResult, totalsResult] =
           await Promise.all([
             supabase.from('profiles').select('points').eq('id', userId).abortSignal(signal).single(),
@@ -146,7 +154,7 @@ export default function ProviderRewards() {
           rewardCount: rewardsResult.count ?? 0,
         };
       },
-      [userId, txPage, redemptionPage, rewardPage]
+      [userId, txPage, redemptionPage, rewardPage, pick]
     ),
     empty
   );
@@ -156,13 +164,19 @@ export default function ProviderRewards() {
   const confirmRedeem = (reward: Reward) => {
     if (points < reward.points_cost) {
       Alert.alert(
-        'Poin belum cukup',
-        `Hadiah ini butuh ${reward.points_cost} poin. Poin Anda sekarang ${points}.`
+        pick('Poin belum cukup', 'Not enough points'),
+        pick(
+          `Hadiah ini butuh ${reward.points_cost.toLocaleString(locale)} poin. Poin Anda sekarang ${points.toLocaleString(locale)}.`,
+          `This reward requires ${reward.points_cost.toLocaleString(locale)} points. You currently have ${points.toLocaleString(locale)}.`
+        )
       );
       return;
     }
     if (reward.stock <= 0) {
-      Alert.alert('Stok habis', 'Hadiah ini sedang tidak tersedia.');
+      Alert.alert(
+        pick('Stok habis', 'Out of stock'),
+        pick('Hadiah ini sedang tidak tersedia.', 'This reward is currently unavailable.')
+      );
       return;
     }
     setRedeemTarget(reward);
@@ -183,17 +197,26 @@ export default function ProviderRewards() {
 
       setRedeemTarget(null);
       toast.show({
-        title: 'Penukaran diajukan',
-        message: `"${reward.name}" menunggu persetujuan admin.`,
+        title: pick('Penukaran diajukan', 'Redemption requested'),
+        message: pick(
+          `"${reward.name}" menunggu persetujuan admin.`,
+          `"${reward.name}" is awaiting admin approval.`
+        ),
       });
       await Promise.all([
         load(),
         refreshProfile().catch(() => {
-          Alert.alert('Penukaran tersimpan', 'Saldo profil akan diperbarui saat dimuat ulang.');
+          Alert.alert(
+            pick('Penukaran tersimpan', 'Redemption saved'),
+            pick('Saldo profil akan diperbarui saat dimuat ulang.', 'Your profile balance will update when refreshed.')
+          );
         }),
       ]);
     } catch (error) {
-      Alert.alert('Gagal menukar hadiah', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal menukar hadiah', 'Redemption failed'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setRedeemingId(null);
     }
@@ -231,25 +254,37 @@ export default function ProviderRewards() {
     activeTab === 'catalog'
       ? {
           icon: 'gift-outline' as const,
-          title: 'Belum ada hadiah tersedia',
-          body: 'Katalog hadiah dari Admin akan tampil di sini begitu tersedia.',
+          title: pick('Belum ada hadiah tersedia', 'No rewards available yet'),
+          body: pick(
+            'Katalog hadiah dari Admin akan tampil di sini begitu tersedia.',
+            'The rewards catalog from Admin will appear here once available.'
+          ),
         }
       : activeTab === 'redemptions'
         ? {
             icon: 'ticket-outline' as const,
-            title: 'Belum ada penukaran',
-            body: 'Hadiah yang Anda tukarkan beserta status persetujuannya akan tercatat di sini.',
+            title: pick('Belum ada penukaran', 'No redemptions yet'),
+            body: pick(
+              'Hadiah yang Anda tukarkan beserta status persetujuannya akan tercatat di sini.',
+              'Rewards you redeem and their approval status will appear here.'
+            ),
           }
         : {
             icon: 'sparkles-outline' as const,
-            title: 'Belum ada riwayat poin',
-            body: 'Catat donasi makanan untuk mulai mengumpulkan poin kebaikan.',
+            title: pick('Belum ada riwayat poin', 'No points history yet'),
+            body: pick(
+              'Catat donasi makanan untuk mulai mengumpulkan poin kebaikan.',
+              'Log a food donation to start earning kindness points.'
+            ),
           };
 
   return (
     <Screen
-      title="Hadiah & Poin"
-      description="Kumpulkan poin dari setiap donasi dan tukarkan dengan hadiah menarik."
+      title={pick('Hadiah & Poin', 'Rewards & Points')}
+      description={pick(
+        'Kumpulkan poin dari setiap donasi dan tukarkan dengan hadiah menarik.',
+        'Earn points from every donation and redeem them for rewards.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
       list={{
         data: activeRows,
@@ -282,7 +317,12 @@ export default function ProviderRewards() {
 
                   <View style={styles.costFloatingPill}>
                     <Ionicons name="sparkles" size={13} color="#FFEBB7" />
-                    <Text style={styles.costFloatingText}>{reward.points_cost} poin</Text>
+                    <Text style={styles.costFloatingText}>
+                      {pick(
+                        `${reward.points_cost.toLocaleString(locale)} poin`,
+                        `${reward.points_cost.toLocaleString(locale)} pts`
+                      )}
+                    </Text>
                   </View>
 
                   <View
@@ -299,7 +339,12 @@ export default function ProviderRewards() {
                         { color: outOfStock ? theme.urgentInk : theme.freshInk },
                       ]}
                     >
-                      {outOfStock ? 'Stok habis' : `Stok ${reward.stock}`}
+                      {outOfStock
+                        ? pick('Stok habis', 'Out of stock')
+                        : pick(
+                            `Stok ${reward.stock.toLocaleString(locale)}`,
+                            `Stock ${reward.stock.toLocaleString(locale)}`
+                          )}
                     </Text>
                   </View>
                 </View>
@@ -316,7 +361,10 @@ export default function ProviderRewards() {
                     <View style={styles.progressSection}>
                       <View style={styles.progressHeader}>
                         <Text style={[styles.progressLabel, { color: theme.textSecondary }]}>
-                          Kurang {missingPoints} poin lagi
+                          {pick(
+                            `Kurang ${missingPoints.toLocaleString(locale)} poin lagi`,
+                            `${missingPoints.toLocaleString(locale)} more points needed`
+                          )}
                         </Text>
                         <Text style={[styles.progressPct, { color: theme.primary }]}>
                           {Math.round(progressRatio * 100)}%
@@ -370,10 +418,10 @@ export default function ProviderRewards() {
                           ]}
                         >
                           {outOfStock
-                            ? 'Stok habis'
+                            ? pick('Stok habis', 'Out of stock')
                             : affordable
-                              ? 'Tukarkan sekarang'
-                              : 'Poin belum cukup'}
+                              ? pick('Tukarkan sekarang', 'Redeem now')
+                              : pick('Poin belum cukup', 'Not enough points')}
                         </Text>
                       </>
                     )}
@@ -385,25 +433,29 @@ export default function ProviderRewards() {
 
           if (row.kind === 'redemption') {
             const item = row.redemption;
-            const status = REDEEM_STATUS[item.status];
+            const statusTone = REDEEM_STATUS_TONE[item.status];
             return (
               <Card key={item.id} style={styles.ledgerCard}>
                 <View style={styles.row}>
-                  <View style={[styles.ledgerIcon, { backgroundColor: theme[status.bg] }]}>
-                    <Ionicons name="gift-outline" size={20} color={theme[status.ink]} />
+                  <View style={[styles.ledgerIcon, { backgroundColor: theme[statusTone.bg] }]}>
+                    <Ionicons name="gift-outline" size={20} color={theme[statusTone.ink]} />
                   </View>
                   <View style={styles.rowMain}>
                     <Text style={[styles.ledgerTitle, { color: theme.text }]} numberOfLines={1}>
-                      {item.rewards?.name ?? 'Hadiah'}
+                      {item.rewards?.name ?? pick('Hadiah', 'Reward')}
                     </Text>
                     <Text style={[styles.metaSmall, { color: theme.textSecondary }]}>
-                      -{item.points_spent} poin · {formatDate(item.created_at)}
+                      {pick(
+                        `-${item.points_spent.toLocaleString(locale)} poin`,
+                        `-${item.points_spent.toLocaleString(locale)} pts`
+                      )}{' '}
+                      · {formatDate(item.created_at)}
                     </Text>
                   </View>
-                  <View style={[styles.statusPill, { backgroundColor: theme[status.bg] }]}>
-                    <View style={[styles.statusDot, { backgroundColor: theme[status.dot] }]} />
-                    <Text style={[styles.statusText, { color: theme[status.ink] }]}>
-                      {status.label}
+                  <View style={[styles.statusPill, { backgroundColor: theme[statusTone.bg] }]}>
+                    <View style={[styles.statusDot, { backgroundColor: theme[statusTone.dot] }]} />
+                    <Text style={[styles.statusText, { color: theme[statusTone.ink] }]}>
+                      {getRedeemStatusLabel(item.status)}
                     </Text>
                   </View>
                 </View>
@@ -430,7 +482,8 @@ export default function ProviderRewards() {
                 </View>
                 <View style={styles.rowMain}>
                   <Text style={[styles.ledgerTitle, { color: theme.text }]} numberOfLines={2}>
-                    {tx.description ?? (isEarned ? 'Poin masuk' : 'Poin ditukar')}
+                    {tx.description ??
+                      (isEarned ? pick('Poin masuk', 'Points earned') : pick('Poin ditukar', 'Points redeemed'))}
                   </Text>
                   <Text style={[styles.metaSmall, { color: theme.textSecondary }]}>
                     {formatDate(tx.created_at)}
@@ -442,7 +495,7 @@ export default function ProviderRewards() {
                     { color: isEarned ? theme.freshInk : theme.urgentInk },
                   ]}
                 >
-                  {isEarned ? '+' : '-'}{tx.amount}
+                  {isEarned ? '+' : '-'}{tx.amount.toLocaleString(locale)}
                 </Text>
               </View>
             </Card>
@@ -492,13 +545,17 @@ export default function ProviderRewards() {
             <View style={styles.walletTop}>
               <View style={styles.walletBadge}>
                 <Ionicons name="sparkles" size={13} color="#FFEBB7" />
-                <Text style={styles.walletBadgeText}>Saldo Poin Kebaikan</Text>
+                <Text style={styles.walletBadgeText}>
+                  {pick('Saldo Poin Kebaikan', 'Kindness Points Balance')}
+                </Text>
               </View>
               <View style={styles.walletPointsRow}>
-                <Text style={styles.walletPoints}>{points}</Text>
-                <Text style={styles.walletUnit}>poin</Text>
+                <Text style={styles.walletPoints}>{points.toLocaleString(locale)}</Text>
+                <Text style={styles.walletUnit}>{pick('poin', 'pts')}</Text>
               </View>
-              <Text style={styles.walletHint}>+10 poin setiap donasi berhasil dicatat</Text>
+              <Text style={styles.walletHint}>
+                {pick('+10 poin setiap donasi berhasil dicatat', '+10 points for every donation logged')}
+              </Text>
             </View>
 
             <View style={styles.walletStatsRow}>
@@ -507,8 +564,13 @@ export default function ProviderRewards() {
                   <Ionicons name="trending-up" size={15} color="#81DB9F" />
                 </View>
                 <View>
-                  <Text style={styles.walletStatLabel}>Terkumpul</Text>
-                  <Text style={styles.walletStatValue}>{totals.earned} poin</Text>
+                  <Text style={styles.walletStatLabel}>{pick('Terkumpul', 'Earned')}</Text>
+                  <Text style={styles.walletStatValue}>
+                    {pick(
+                      `${totals.earned.toLocaleString(locale)} poin`,
+                      `${totals.earned.toLocaleString(locale)} pts`
+                    )}
+                  </Text>
                 </View>
               </View>
               <View style={styles.walletStatBox}>
@@ -516,8 +578,13 @@ export default function ProviderRewards() {
                   <Ionicons name="gift" size={15} color="#FFEBB7" />
                 </View>
                 <View>
-                  <Text style={styles.walletStatLabel}>Ditukar</Text>
-                  <Text style={styles.walletStatValue}>{totals.redeemed} poin</Text>
+                  <Text style={styles.walletStatLabel}>{pick('Ditukar', 'Redeemed')}</Text>
+                  <Text style={styles.walletStatValue}>
+                    {pick(
+                      `${totals.redeemed.toLocaleString(locale)} poin`,
+                      `${totals.redeemed.toLocaleString(locale)} pts`
+                    )}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -527,9 +594,9 @@ export default function ProviderRewards() {
           <View style={[styles.segmentBar, { backgroundColor: theme.muted, borderColor: theme.border }]}>
             {(
               [
-                { key: 'catalog', label: 'Katalog', count: data.rewardCount },
-                { key: 'redemptions', label: 'Penukaran', count: data.redemptionCount },
-                { key: 'history', label: 'Riwayat', count: data.txCount },
+                { key: 'catalog', label: pick('Katalog', 'Catalog'), count: data.rewardCount },
+                { key: 'redemptions', label: pick('Penukaran', 'Redemptions'), count: data.redemptionCount },
+                { key: 'history', label: pick('Riwayat', 'History'), count: data.txCount },
               ] as const
             ).map((tab) => {
               const selected = activeTab === tab.key;
@@ -569,7 +636,7 @@ export default function ProviderRewards() {
                           { color: selected ? theme.primary : theme.textSecondary },
                         ]}
                       >
-                        {tab.count}
+                        {tab.count.toLocaleString(locale)}
                       </Text>
                     </View>
                   ) : null}
@@ -596,20 +663,37 @@ export default function ProviderRewards() {
         visible={redeemTarget !== null}
         tone="primary"
         icon="gift-outline"
-        title="Tukarkan hadiah ini?"
+        title={pick('Tukarkan hadiah ini?', 'Redeem this reward?')}
         subtitle={
-          redeemTarget ? `${redeemTarget.name} · ${redeemTarget.points_cost} poin` : undefined
+          redeemTarget
+            ? `${redeemTarget.name} · ${pick(
+                `${redeemTarget.points_cost.toLocaleString(locale)} poin`,
+                `${redeemTarget.points_cost.toLocaleString(locale)} pts`
+              )}`
+            : undefined
         }
         bullets={
           redeemTarget
             ? [
-                { icon: 'sparkles', text: `${redeemTarget.points_cost} poin akan dipotong dari saldo Anda (${points} poin).` },
-                { icon: 'time-outline', text: 'Permintaan penukaran akan diproses dan disetujui oleh Admin.' },
+                {
+                  icon: 'sparkles',
+                  text: pick(
+                    `${redeemTarget.points_cost.toLocaleString(locale)} poin akan dipotong dari saldo Anda (${points.toLocaleString(locale)} poin).`,
+                    `${redeemTarget.points_cost.toLocaleString(locale)} points will be deducted from your balance (${points.toLocaleString(locale)} pts).`
+                  ),
+                },
+                {
+                  icon: 'time-outline',
+                  text: pick(
+                    'Permintaan penukaran akan diproses dan disetujui oleh Admin.',
+                    'Your redemption request will be reviewed and approved by an Admin.'
+                  ),
+                },
               ]
             : undefined
         }
-        confirmLabel="Ya, tukarkan sekarang"
-        cancelLabel="Batal"
+        confirmLabel={pick('Ya, tukarkan sekarang', 'Yes, redeem now')}
+        cancelLabel={pick('Batal', 'Cancel')}
         loading={redeemingId !== null}
         onConfirm={() => {
           if (redeemTarget) void redeem(redeemTarget);

@@ -5,10 +5,13 @@ export type Message = {
   thread_id: string;
   sender_id: string;
   body: string;
+  image_url?: string | null;
   created_at: string;
 };
 
 const PAGE_SIZE = 50;
+const COLUMNS_WITH_IMAGE = 'id, thread_id, sender_id, body, image_url, created_at';
+const COLUMNS_LEGACY = 'id, thread_id, sender_id, body, created_at';
 
 export async function getChatHistory(
   client: SupabaseClient, threadId: string, signal: AbortSignal,
@@ -16,19 +19,27 @@ export async function getChatHistory(
 ) {
   const rows: Message[] = [];
   let cursor = before;
+  let columns = COLUMNS_WITH_IMAGE;
   for (;;) {
     signal.throwIfAborted();
     let query = client.from('chat_messages')
-      .select('id, thread_id, sender_id, body, created_at')
+      .select(columns)
       .eq('thread_id', threadId)
       .order('created_at', { ascending: false }).order('id', { ascending: false })
       .limit(PAGE_SIZE + 1);
     if (cursor) query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`);
     if (since) query = query.gte('created_at', since);
     const { data, error } = await query.abortSignal(signal);
-    if (error) throw new Error(error.message);
-    rows.push(...data.slice(0, PAGE_SIZE));
-    cursor = data.length > PAGE_SIZE ? rows[rows.length - 1] : null;
+    if (error) {
+      if (columns === COLUMNS_WITH_IMAGE && error.code === '42703') {
+        columns = COLUMNS_LEGACY;
+        continue;
+      }
+      throw new Error(error.message);
+    }
+    const page = (data ?? []) as unknown as Message[];
+    rows.push(...page.slice(0, PAGE_SIZE));
+    cursor = page.length > PAGE_SIZE ? rows[rows.length - 1] : null;
     // Only catch-up after reconnect can span multiple pages.
     if (!since || !cursor) return { messages: rows.reverse(), olderBefore: cursor };
   }

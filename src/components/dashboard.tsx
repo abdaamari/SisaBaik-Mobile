@@ -27,22 +27,11 @@ import { useLoad } from '@/hooks/use-load';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { STATUS_LABEL, type Donation, type DonationStatus } from '@/lib/donations';
+import { type Donation, type DonationStatus } from '@/lib/donations';
+import { statusLabel, unitLabel, useLanguage, type Language } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { Freshness } from './freshness';
 import { ListSkeleton, Screen } from './screen';
-
-const DESCRIPTION = {
-  provider: 'Kelola donasi makanan dan pantau poin kebaikan Anda.',
-  partner: 'Temukan donasi makanan segar dan pantau pesanan Anda.',
-  admin: 'Pantau aktivitas pengguna, donasi, dan penyaluran SisaBaik.',
-} as const;
-
-const ROLE_BADGE = {
-  provider: 'Penyedia Makanan',
-  partner: 'Mitra Penyalur',
-  admin: 'Admin SisaBaik',
-} as const;
 
 type RecentDonation = Pick<
   Donation,
@@ -50,7 +39,7 @@ type RecentDonation = Pick<
 >;
 
 type StatItem = {
-  label: string;
+  key: string;
   value: number;
   href: Href;
   icon: keyof typeof Ionicons.glyphMap;
@@ -59,8 +48,68 @@ type StatItem = {
 
 type ToneKey = 'primary' | 'fresh' | 'soon' | 'urgent' | 'neutral';
 
-function getGreeting(nowMs: number) {
+const DONATION_STATUSES: DonationStatus[] = ['available', 'claimed', 'delivered', 'cancelled'];
+
+function statLabel(key: string, lang: Language): string {
+  switch (key) {
+    case 'total_donations':
+      return lang === 'en' ? 'Total donations' : 'Total donasi';
+    case 'donation_available':
+      return statusLabel('available', lang);
+    case 'donation_claimed':
+      return statusLabel('claimed', lang);
+    case 'donation_delivered':
+      return statusLabel('delivered', lang);
+    case 'donation_cancelled':
+      return statusLabel('cancelled', lang);
+    case 'available_donations':
+      return lang === 'en' ? 'Available donations' : 'Donasi tersedia';
+    case 'total_orders':
+      return lang === 'en' ? 'Total orders' : 'Total pesanan';
+    case 'order_pending':
+      return lang === 'en' ? 'Pending' : 'Menunggu';
+    case 'order_in_transit':
+      return lang === 'en' ? 'Picking up' : 'Sedang dijemput';
+    case 'order_completed':
+      return lang === 'en' ? 'Completed' : 'Selesai';
+    case 'order_cancelled':
+      return lang === 'en' ? 'Cancelled' : 'Dibatalkan';
+    case 'total_users':
+      return lang === 'en' ? 'Total users' : 'Total pengguna';
+    case 'pending_verification':
+      return lang === 'en' ? 'Pending verification' : 'Menunggu verifikasi';
+    case 'providers':
+      return lang === 'en' ? 'Providers' : 'Penyedia';
+    case 'verified_partners':
+      return lang === 'en' ? 'Verified partners' : 'Mitra terverifikasi';
+    case 'admin_donation_available':
+      return `${lang === 'en' ? 'Donations' : 'Donasi'} · ${statusLabel('available', lang)}`;
+    case 'admin_donation_claimed':
+      return `${lang === 'en' ? 'Donations' : 'Donasi'} · ${statusLabel('claimed', lang)}`;
+    case 'admin_donation_delivered':
+      return `${lang === 'en' ? 'Donations' : 'Donasi'} · ${statusLabel('delivered', lang)}`;
+    case 'admin_donation_cancelled':
+      return `${lang === 'en' ? 'Donations' : 'Donasi'} · ${statusLabel('cancelled', lang)}`;
+    case 'admin_order_pending':
+      return lang === 'en' ? 'Orders · Pending' : 'Pesanan · Menunggu';
+    case 'admin_order_in_transit':
+      return lang === 'en' ? 'Orders · Picking up' : 'Pesanan · Dijemput';
+    case 'admin_order_completed':
+      return lang === 'en' ? 'Orders · Completed' : 'Pesanan · Selesai';
+    case 'admin_order_cancelled':
+      return lang === 'en' ? 'Orders · Cancelled' : 'Pesanan · Dibatalkan';
+    default:
+      return key;
+  }
+}
+
+function getGreeting(nowMs: number, lang: Language) {
   const hour = new Date(nowMs).getHours();
+  if (lang === 'en') {
+    if (hour >= 4 && hour < 12) return 'Good morning';
+    if (hour >= 12 && hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
   if (hour >= 4 && hour < 11) return 'Selamat pagi';
   if (hour >= 11 && hour < 15) return 'Selamat siang';
   if (hour >= 15 && hour < 18) return 'Selamat sore';
@@ -124,13 +173,16 @@ export function Dashboard() {
   const router = useRouter();
   const now = useNow(60_000);
   const { profile, session } = useAuth();
+  const { lang, pick } = useLanguage();
   const role = profile?.role;
   const userId = session?.user.id;
 
   const { data, loading, refreshing, error, refresh } = useLoad(
     useCallback(
       async (signal: AbortSignal) => {
-        if (!role || !userId) return { stats: [] as StatItem[], recent: [] as RecentDonation[] };
+        if (!role || !userId) {
+          return { stats: [] as StatItem[], recent: [] as RecentDonation[], savedUnits: 0 };
+        }
 
         const count = async (table: string, filters: Record<string, string | boolean>) => {
           let query = supabase.from(table).select('id', { count: 'exact', head: true });
@@ -144,7 +196,7 @@ export function Dashboard() {
         };
 
         type StatDef = {
-          label: string;
+          key: string;
           table: string;
           filters: Record<string, string | boolean>;
           icon: keyof typeof Ionicons.glyphMap;
@@ -155,35 +207,35 @@ export function Dashboard() {
           role === 'provider'
             ? [
                 {
-                  label: 'Total donasi',
+                  key: 'total_donations',
                   table: 'donations',
                   filters: { provider_id: userId },
                   icon: 'basket',
                   tone: 'primary',
                 },
                 {
-                  label: STATUS_LABEL.available,
+                  key: 'donation_available',
                   table: 'donations',
                   filters: { status: 'available', provider_id: userId },
                   icon: 'sparkles',
                   tone: 'fresh',
                 },
                 {
-                  label: STATUS_LABEL.claimed,
+                  key: 'donation_claimed',
                   table: 'donations',
                   filters: { status: 'claimed', provider_id: userId },
                   icon: 'time',
                   tone: 'soon',
                 },
                 {
-                  label: STATUS_LABEL.delivered,
+                  key: 'donation_delivered',
                   table: 'donations',
                   filters: { status: 'delivered', provider_id: userId },
                   icon: 'checkmark-circle',
                   tone: 'primary',
                 },
                 {
-                  label: STATUS_LABEL.cancelled,
+                  key: 'donation_cancelled',
                   table: 'donations',
                   filters: { status: 'cancelled', provider_id: userId },
                   icon: 'close-circle',
@@ -193,42 +245,42 @@ export function Dashboard() {
             : role === 'partner'
               ? [
                   {
-                    label: 'Donasi tersedia',
+                    key: 'available_donations',
                     table: 'donations',
                     filters: { status: 'available' },
                     icon: 'basket',
                     tone: 'fresh',
                   },
                   {
-                    label: 'Total pesanan',
+                    key: 'total_orders',
                     table: 'orders',
                     filters: { partner_id: userId },
                     icon: 'bag-handle',
                     tone: 'primary',
                   },
                   {
-                    label: 'Menunggu',
+                    key: 'order_pending',
                     table: 'orders',
                     filters: { status: 'pending', partner_id: userId },
                     icon: 'time',
                     tone: 'soon',
                   },
                   {
-                    label: 'Sedang dijemput',
+                    key: 'order_in_transit',
                     table: 'orders',
                     filters: { status: 'in_transit', partner_id: userId },
                     icon: 'navigate',
                     tone: 'primary',
                   },
                   {
-                    label: 'Selesai',
+                    key: 'order_completed',
                     table: 'orders',
                     filters: { status: 'completed', partner_id: userId },
                     icon: 'checkmark-circle',
                     tone: 'fresh',
                   },
                   {
-                    label: 'Dibatalkan',
+                    key: 'order_cancelled',
                     table: 'orders',
                     filters: { status: 'cancelled', partner_id: userId },
                     icon: 'close-circle',
@@ -237,49 +289,49 @@ export function Dashboard() {
                 ]
               : [
                   {
-                    label: 'Total pengguna',
+                    key: 'total_users',
                     table: 'profiles',
                     filters: {},
                     icon: 'people',
                     tone: 'primary',
                   },
                   {
-                    label: 'Total donasi',
+                    key: 'total_donations',
                     table: 'donations',
                     filters: {},
                     icon: 'basket',
                     tone: 'fresh',
                   },
                   {
-                    label: 'Menunggu verifikasi',
+                    key: 'pending_verification',
                     table: 'profiles',
                     filters: { role: 'partner', is_verified: false },
                     icon: 'shield-half',
                     tone: 'soon',
                   },
                   {
-                    label: 'Total pesanan',
+                    key: 'total_orders',
                     table: 'orders',
                     filters: {},
                     icon: 'bag-handle',
                     tone: 'primary',
                   },
                   {
-                    label: 'Penyedia',
+                    key: 'providers',
                     table: 'profiles',
                     filters: { role: 'provider' },
                     icon: 'storefront',
                     tone: 'neutral',
                   },
                   {
-                    label: 'Mitra terverifikasi',
+                    key: 'verified_partners',
                     table: 'profiles',
                     filters: { role: 'partner', is_verified: true },
                     icon: 'shield-checkmark',
                     tone: 'fresh',
                   },
-                  ...Object.entries(STATUS_LABEL).map(([status, label]) => ({
-                    label: `Donasi · ${label}`,
+                  ...DONATION_STATUSES.map((status) => ({
+                    key: `admin_donation_${status}`,
                     table: 'donations',
                     filters: { status },
                     icon: 'basket-outline' as const,
@@ -291,8 +343,8 @@ export function Dashboard() {
                           ? 'urgent'
                           : 'primary') as ToneKey,
                   })),
-                  ...(['pending', 'in_transit', 'completed', 'cancelled'] as const).map((status, i) => ({
-                    label: `Pesanan · ${['Menunggu', 'Dijemput', 'Selesai', 'Dibatalkan'][i]}`,
+                  ...(['pending', 'in_transit', 'completed', 'cancelled'] as const).map((status) => ({
+                    key: `admin_order_${status}`,
                     table: 'orders',
                     filters: { status },
                     icon: 'bag-handle-outline' as const,
@@ -308,7 +360,7 @@ export function Dashboard() {
 
         const statsPromise = Promise.all(
           definitions.map(async (d) => ({
-            label: d.label,
+            key: d.key,
             value: await count(d.table, d.filters),
             icon: d.icon,
             tone: d.tone,
@@ -337,21 +389,60 @@ export function Dashboard() {
           query = query.eq('status', 'available').gt('expiry_time', new Date().toISOString());
         }
 
-        const [counts, result] = await Promise.all([statsPromise, query.abortSignal(signal)]);
+        const impactPromise = (async () => {
+          if (role === 'partner') {
+            const res = await supabase
+              .from('orders')
+              .select('donations!inner(quantity)')
+              .eq('partner_id', userId)
+              .eq('status', 'completed')
+              .abortSignal(signal);
+            if (res.error || !res.data) return 0;
+            return (res.data as unknown as { donations: { quantity: number } | null }[]).reduce(
+              (sum, row) => sum + (row.donations?.quantity ?? 0),
+              0
+            );
+          }
+          let q = supabase.from('donations').select('quantity').eq('status', 'delivered');
+          if (role === 'provider') q = q.eq('provider_id', userId);
+          const res = await q.abortSignal(signal);
+          if (res.error || !res.data) return 0;
+          return (res.data as { quantity: number }[]).reduce((sum, row) => sum + (row.quantity ?? 0), 0);
+        })();
+
+        const [counts, result, savedUnits] = await Promise.all([
+          statsPromise,
+          query.abortSignal(signal),
+          impactPromise,
+        ]);
         if (result.error) throw new Error(result.error.message);
-        return { stats: counts, recent: result.data as RecentDonation[] };
+        return { stats: counts, recent: result.data as RecentDonation[], savedUnits };
       },
       [role, userId]
     ),
-    { stats: [] as StatItem[], recent: [] as RecentDonation[] }
+    { stats: [] as StatItem[], recent: [] as RecentDonation[], savedUnits: 0 }
   );
 
   if (!profile) return null;
 
-  const greeting = getGreeting(now);
+  const greeting = getGreeting(now, lang);
   const heroBg = isDark ? '#17325C' : theme.primary;
   const heroText = '#FFFFFF';
   const heroMuted = 'rgba(255, 255, 255, 0.82)';
+
+  const description =
+    profile.role === 'provider'
+      ? pick('Kelola donasi makanan dan pantau poin kebaikan Anda.', 'Manage food donations and track your goodness points.')
+      : profile.role === 'partner'
+        ? pick('Temukan donasi makanan segar dan pantau pesanan Anda.', 'Discover fresh food donations and track your orders.')
+        : pick('Pantau aktivitas pengguna, donasi, dan penyaluran SisaBaik.', 'Monitor SisaBaik users, donations, and distribution activity.');
+
+  const roleBadge =
+    profile.role === 'provider'
+      ? pick('Penyedia Makanan', 'Food Provider')
+      : profile.role === 'partner'
+        ? pick('Mitra Penyalur', 'Distribution Partner')
+        : pick('Admin SisaBaik', 'SisaBaik Admin');
 
   const featuredCount = profile.role === 'admin' ? 3 : 2;
   const featuredStats = data.stats.slice(0, featuredCount);
@@ -359,10 +450,13 @@ export function Dashboard() {
 
   const pendingVerificationCount =
     profile.role === 'admin'
-      ? data.stats.find((s) => s.label === 'Menunggu verifikasi')?.value ?? 0
+      ? data.stats.find((s) => s.key === 'pending_verification')?.value ?? 0
       : 0;
+  const co2Kg = data.savedUnits * 1.1;
+  const co2Label = co2Kg >= 100 ? `${Math.round(co2Kg)} kg` : `${co2Kg.toFixed(1)} kg`;
 
   const quickActions: {
+    key: string;
     icon: keyof typeof Ionicons.glyphMap;
     label: string;
     subtitle: string;
@@ -372,30 +466,34 @@ export function Dashboard() {
     profile.role === 'provider'
       ? [
           {
+            key: 'donations',
             icon: 'basket',
-            label: 'Donasi saya',
-            subtitle: 'Kelola stok',
+            label: pick('Donasi saya', 'My donations'),
+            subtitle: pick('Kelola stok', 'Manage stock'),
             tone: 'primary',
             onPress: () => router.push('/provider/donations'),
           },
           {
+            key: 'rewards',
             icon: 'gift',
-            label: 'Hadiah & Poin',
-            subtitle: `${profile.points} poin`,
+            label: pick('Hadiah & Poin', 'Rewards & Points'),
+            subtitle: `${profile.points} ${pick('poin', 'pts')}`,
             tone: 'soon',
             onPress: () => router.push('/provider/rewards'),
           },
           {
+            key: 'messages',
             icon: 'chatbubble-ellipses',
-            label: 'Pesan',
-            subtitle: 'Mitra & admin',
+            label: pick('Pesan', 'Messages'),
+            subtitle: pick('Mitra & admin', 'Partners & admin'),
             tone: 'fresh',
             onPress: () => router.push('/provider/messages'),
           },
           {
+            key: 'profile',
             icon: 'person',
-            label: 'Profil',
-            subtitle: 'Akun penyedia',
+            label: pick('Profil', 'Profile'),
+            subtitle: pick('Akun penyedia', 'Provider account'),
             tone: 'neutral',
             onPress: () => router.push('/provider/profile'),
           },
@@ -403,74 +501,86 @@ export function Dashboard() {
       : profile.role === 'partner'
         ? [
             {
+              key: 'donations',
               icon: 'basket',
-              label: 'Donasi',
-              subtitle: 'Stok tersedia',
+              label: pick('Donasi', 'Donations'),
+              subtitle: pick('Stok tersedia', 'Available stock'),
               tone: 'fresh',
               onPress: () => router.push('/partner/donations'),
             },
             {
+              key: 'orders',
               icon: 'bag-handle',
-              label: 'Pesanan',
-              subtitle: 'Pantau ambil',
+              label: pick('Pesanan', 'Orders'),
+              subtitle: pick('Pantau ambil', 'Track pickups'),
               tone: 'primary',
               onPress: () => router.push('/partner/orders'),
             },
             {
+              key: 'messages',
               icon: 'chatbubble-ellipses',
-              label: profile.is_verified ? 'Pesan' : 'Admin',
-              subtitle: profile.is_verified ? 'Chat penyedia' : 'Verifikasi',
+              label: profile.is_verified ? pick('Pesan', 'Messages') : 'Admin',
+              subtitle: profile.is_verified
+                ? pick('Chat penyedia', 'Chat providers')
+                : pick('Verifikasi', 'Verification'),
               tone: 'soon',
               onPress: () => router.push('/partner/messages'),
             },
             {
+              key: 'profile',
               icon: 'person',
-              label: 'Profil',
-              subtitle: 'Akun mitra',
+              label: pick('Profil', 'Profile'),
+              subtitle: pick('Akun mitra', 'Partner account'),
               tone: 'neutral',
               onPress: () => router.push('/partner/profile'),
             },
           ]
         : [
             {
+              key: 'users',
               icon: 'people',
-              label: 'Kelola pengguna',
-              subtitle: 'Penyedia & mitra',
+              label: pick('Kelola pengguna', 'Manage users'),
+              subtitle: pick('Penyedia & mitra', 'Providers & partners'),
               tone: 'primary',
               onPress: () => router.push('/admin/users'),
             },
             {
+              key: 'donations',
               icon: 'basket',
-              label: 'Pantau donasi',
-              subtitle: 'Semua donasi aktif',
+              label: pick('Pantau donasi', 'Monitor donations'),
+              subtitle: pick('Semua donasi aktif', 'All active donations'),
               tone: 'fresh',
               onPress: () => router.push('/admin/donations'),
             },
             {
+              key: 'orders',
               icon: 'bag-handle',
-              label: 'Pantau pesanan',
-              subtitle: 'Status penyaluran',
+              label: pick('Pantau pesanan', 'Monitor orders'),
+              subtitle: pick('Status penyaluran', 'Delivery status'),
               tone: 'primary',
               onPress: () => router.push('/admin/orders'),
             },
             {
+              key: 'rewards',
               icon: 'gift',
-              label: 'Kelola hadiah',
-              subtitle: 'Katalog reward',
+              label: pick('Kelola hadiah', 'Manage rewards'),
+              subtitle: pick('Katalog reward', 'Rewards catalog'),
               tone: 'soon',
               onPress: () => router.push('/admin/rewards'),
             },
             {
+              key: 'redemptions',
               icon: 'ticket',
-              label: 'Penukaran hadiah',
-              subtitle: 'Klaim poin penyedia',
+              label: pick('Penukaran hadiah', 'Redemptions'),
+              subtitle: pick('Klaim poin penyedia', 'Provider point claims'),
               tone: 'soon',
               onPress: () => router.push('/admin/redemptions'),
             },
             {
+              key: 'messages',
               icon: 'chatbubble-ellipses',
-              label: 'Pesan bantuan',
-              subtitle: 'Dukungan pengguna',
+              label: pick('Pesan bantuan', 'Support chat'),
+              subtitle: pick('Dukungan pengguna', 'User support'),
               tone: 'fresh',
               onPress: () => router.push('/admin/messages'),
             },
@@ -480,19 +590,19 @@ export function Dashboard() {
     profile.role === 'provider'
       ? {
           icon: 'add-circle' as const,
-          label: 'Buat donasi baru',
+          label: pick('Buat donasi baru', 'Create new donation'),
           onPress: () =>
             router.push({ pathname: '/provider/donations', params: { create: 'true' } }),
         }
       : profile.role === 'partner'
         ? {
             icon: 'compass' as const,
-            label: 'Jelajahi donasi tersedia',
+            label: pick('Jelajahi donasi tersedia', 'Browse available donations'),
             onPress: () => router.push('/partner/donations'),
           }
         : {
             icon: 'shield-checkmark' as const,
-            label: 'Tinjau verifikasi mitra',
+            label: pick('Tinjau verifikasi mitra', 'Review partner verifications'),
             onPress: () => router.push('/admin/verification'),
           };
 
@@ -527,8 +637,8 @@ export function Dashboard() {
 
   return (
     <Screen
-      title="Beranda"
-      description={DESCRIPTION[profile.role]}
+      title={pick('Beranda', 'Home')}
+      description={description}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
     >
       {error ? (
@@ -570,7 +680,7 @@ export function Dashboard() {
             <View style={styles.heroMetaRow}>
               <Text style={[styles.greeting, { color: heroMuted }]}>{greeting}</Text>
               <View style={styles.rolePill}>
-                <Text style={styles.rolePillText}>{ROLE_BADGE[profile.role]}</Text>
+                <Text style={styles.rolePillText}>{roleBadge}</Text>
               </View>
             </View>
             <Text style={[styles.organization, { color: heroText }]} numberOfLines={2}>
@@ -595,8 +705,12 @@ export function Dashboard() {
                   <Ionicons name="sparkles" size={16} color="#FFEBB7" />
                 </View>
                 <View>
-                  <Text style={styles.heroMetricLabel}>Poin kebaikan Anda</Text>
-                  <Text style={styles.heroMetricValue}>{profile.points} poin</Text>
+                  <Text style={styles.heroMetricLabel}>
+                    {pick('Poin kebaikan Anda', 'Your goodness points')}
+                  </Text>
+                  <Text style={styles.heroMetricValue}>
+                    {profile.points} {pick('poin', 'points')}
+                  </Text>
                 </View>
               </View>
               <Pressable
@@ -604,7 +718,7 @@ export function Dashboard() {
                 onPress={() => router.push('/provider/rewards')}
                 style={({ pressed }) => [styles.heroChipLink, { opacity: pressed ? 0.78 : 1 }]}
               >
-                <Text style={styles.heroChipLinkText}>Hadiah</Text>
+                <Text style={styles.heroChipLinkText}>{pick('Hadiah', 'Rewards')}</Text>
                 <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
               </Pressable>
             </>
@@ -617,9 +731,13 @@ export function Dashboard() {
                 ]}
               />
               <View>
-                <Text style={styles.heroMetricLabel}>Status akun mitra</Text>
+                <Text style={styles.heroMetricLabel}>
+                  {pick('Status akun mitra', 'Partner account status')}
+                </Text>
                 <Text style={styles.heroMetricValue}>
-                  {profile.is_verified ? 'Terverifikasi · Siap klaim' : 'Menunggu verifikasi Admin'}
+                  {profile.is_verified
+                    ? pick('Terverifikasi · Siap klaim', 'Verified · Ready to claim')
+                    : pick('Menunggu verifikasi Admin', 'Pending Admin verification')}
                 </Text>
               </View>
             </View>
@@ -629,9 +747,16 @@ export function Dashboard() {
                 <Ionicons name="shield-checkmark" size={16} color="#FFEBB7" />
               </View>
               <View>
-                <Text style={styles.heroMetricLabel}>Antrean verifikasi mitra</Text>
+                <Text style={styles.heroMetricLabel}>
+                  {pick('Antrean verifikasi mitra', 'Partner verification queue')}
+                </Text>
                 <Text style={styles.heroMetricValue}>
-                  {loading ? 'Memuat…' : `${pendingVerificationCount} mitra menunggu`}
+                  {loading
+                    ? pick('Memuat…', 'Loading…')
+                    : pick(
+                        `${pendingVerificationCount} mitra menunggu`,
+                        `${pendingVerificationCount} partner${pendingVerificationCount === 1 ? '' : 's'} pending`
+                      )}
                 </Text>
               </View>
             </View>
@@ -669,10 +794,52 @@ export function Dashboard() {
         </ScalePressable>
       </View>
 
+      {/* Environmental Impact Tracker */}
+      <View
+        style={[
+          styles.impactCard,
+          { backgroundColor: theme.card, borderColor: theme.border },
+        ]}
+      >
+        <View style={styles.impactHeader}>
+          <View style={[styles.impactIconBox, { backgroundColor: theme.freshSoft }]}>
+            <Ionicons name="leaf" size={18} color={theme.freshInk} />
+          </View>
+          <View style={styles.impactTitleCopy}>
+            <Text style={[styles.impactTitle, { color: theme.text }]}>
+              {profile.role === 'admin'
+                ? pick('Dampak lingkungan SisaBaik', 'SisaBaik environmental impact')
+                : pick('Dampak lingkungan Anda', 'Your environmental impact')}
+            </Text>
+            <Text style={[styles.impactSub, { color: theme.textSecondary }]}>
+              {pick('Dari donasi yang selesai disalurkan', 'From completed food deliveries')}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.impactMetrics}>
+          <View style={[styles.impactBox, { backgroundColor: theme.freshSoft }]}>
+            <Text style={[styles.impactValue, { color: theme.freshInk }]}>
+              {loading && !refreshing ? '—' : data.savedUnits}
+            </Text>
+            <Text style={[styles.impactLabel, { color: theme.freshInk }]}>
+              {pick('Porsi/unit diselamatkan', 'Portions/units rescued')}
+            </Text>
+          </View>
+          <View style={[styles.impactBox, { backgroundColor: theme.secondary }]}>
+            <Text style={[styles.impactValue, { color: theme.secondaryForeground }]}>
+              {loading && !refreshing ? '—' : co2Label}
+            </Text>
+            <Text style={[styles.impactLabel, { color: theme.secondaryForeground }]}>
+              {pick('Estimasi CO₂ dicegah', 'Estimated CO₂ prevented')}
+            </Text>
+          </View>
+        </View>
+      </View>
+
       {/* Quick Actions */}
       <View style={styles.sectionHeader}>
         <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
-          Aksi cepat
+          {pick('Aksi cepat', 'Quick actions')}
         </Text>
       </View>
       <View style={styles.bentoGrid}>
@@ -680,7 +847,7 @@ export function Dashboard() {
           const tone = getToneColors(action.tone);
           return (
             <ScalePressable
-              key={action.label}
+              key={action.key}
               onPress={action.onPress}
               accessibilityLabel={`${action.label}, ${action.subtitle}`}
               style={styles.bentoCellWrap}
@@ -714,7 +881,7 @@ export function Dashboard() {
       {/* Activity Summary */}
       <View style={styles.sectionHeader}>
         <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
-          Ringkasan aktivitas
+          {pick('Ringkasan aktivitas', 'Activity summary')}
         </Text>
       </View>
       {loading && !refreshing ? (
@@ -724,11 +891,15 @@ export function Dashboard() {
           <View style={styles.bentoGrid}>
             {featuredStats.map((item) => {
               const tone = getToneColors(item.tone);
+              const label = statLabel(item.key, lang);
               return (
                 <ScalePressable
-                  key={item.label}
+                  key={item.key}
                   onPress={() => router.push(item.href)}
-                  accessibilityLabel={`${item.label}: ${item.value}. Lihat daftar`}
+                  accessibilityLabel={pick(
+                    `${label}: ${item.value}. Lihat daftar`,
+                    `${label}: ${item.value}. View list`
+                  )}
                   style={styles.bentoCellWrap}
                 >
                   <View
@@ -745,7 +916,7 @@ export function Dashboard() {
                     </View>
                     <Text style={[styles.kpiValue, { color: theme.text }]}>{item.value}</Text>
                     <Text style={[styles.kpiLabel, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {item.label}
+                      {label}
                     </Text>
                   </View>
                 </ScalePressable>
@@ -757,11 +928,15 @@ export function Dashboard() {
             <View style={styles.chipsWrap}>
               {secondaryStats.map((item) => {
                 const tone = getToneColors(item.tone);
+                const label = statLabel(item.key, lang);
                 return (
                   <ScalePressable
-                    key={item.label}
+                    key={item.key}
                     onPress={() => router.push(item.href)}
-                    accessibilityLabel={`${item.label}: ${item.value}. Lihat daftar`}
+                    accessibilityLabel={pick(
+                      `${label}: ${item.value}. Lihat daftar`,
+                      `${label}: ${item.value}. View list`
+                    )}
                     scaleTo={0.95}
                   >
                     <View
@@ -772,7 +947,7 @@ export function Dashboard() {
                     >
                       <View style={[styles.chipDot, { backgroundColor: tone.accent }]} />
                       <Text style={[styles.chipLabel, { color: theme.textSecondary }]}>
-                        {item.label}
+                        {label}
                       </Text>
                       <View style={[styles.chipCountBadge, { backgroundColor: tone.bg }]}>
                         <Text style={[styles.chipCountText, { color: tone.ink }]}>
@@ -791,14 +966,16 @@ export function Dashboard() {
       {/* Recent Donations */}
       <View style={styles.sectionHeader}>
         <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
-          Donasi terbaru
+          {pick('Donasi terbaru', 'Recent donations')}
         </Text>
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push(`/${profile.role}/donations`)}
           style={({ pressed }) => [styles.seeAllButton, { opacity: pressed ? 0.65 : 1 }]}
         >
-          <Text style={[styles.seeAllText, { color: theme.primary }]}>Lihat semua</Text>
+          <Text style={[styles.seeAllText, { color: theme.primary }]}>
+            {pick('Lihat semua', 'See all')}
+          </Text>
           <Ionicons name="chevron-forward" size={15} color={theme.primary} />
         </Pressable>
       </View>
@@ -813,13 +990,24 @@ export function Dashboard() {
           <View style={[styles.emptyIconBox, { backgroundColor: theme.secondary }]}>
             <Ionicons name="basket-outline" size={28} color={theme.primary} />
           </View>
-          <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada donasi</Text>
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>
+            {pick('Belum ada donasi', 'No donations yet')}
+          </Text>
           <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
             {profile.role === 'provider'
-              ? 'Mulai bagikan makanan layak konsumsi agar sampai ke penerima yang membutuhkan.'
+              ? pick(
+                  'Mulai bagikan makanan layak konsumsi agar sampai ke penerima yang membutuhkan.',
+                  'Start sharing surplus food so it reaches people who need it.'
+                )
               : profile.role === 'partner'
-                ? 'Saat ini belum ada donasi tersedia. Tarik ke bawah untuk menyegarkan daftar.'
-                : 'Belum ada aktivitas donasi yang tercatat di platform.'}
+                ? pick(
+                    'Saat ini belum ada donasi tersedia. Tarik ke bawah untuk menyegarkan daftar.',
+                    'No donations are available right now. Pull down to refresh.'
+                  )
+                : pick(
+                    'Belum ada aktivitas donasi yang tercatat di platform.',
+                    'No donation activity has been recorded on the platform yet.'
+                  )}
           </Text>
           {profile.role === 'provider' ? (
             <ScalePressable
@@ -830,7 +1018,7 @@ export function Dashboard() {
               <View style={[styles.emptyCta, { backgroundColor: theme.primary }]}>
                 <Ionicons name="add" size={18} color={theme.primaryForeground} />
                 <Text style={[styles.emptyCtaText, { color: theme.primaryForeground }]}>
-                  Buat donasi pertama
+                  {pick('Buat donasi pertama', 'Create first donation')}
                 </Text>
               </View>
             </ScalePressable>
@@ -841,6 +1029,8 @@ export function Dashboard() {
       <View style={styles.recentList}>
         {data.recent.map((d) => {
           const badge = getStatusBadgeStyle(d.status);
+          const displayStatus = statusLabel(d.status, lang);
+          const displayUnit = unitLabel(d.unit, lang);
           return (
             <ScalePressable
               key={d.id}
@@ -849,7 +1039,7 @@ export function Dashboard() {
                   ? router.push('/admin/donations')
                   : router.push({ pathname: `/${profile.role}/donation/[id]`, params: { id: d.id } })
               }
-              accessibilityLabel={`${d.food_name}, ${d.quantity} ${d.unit}, ${STATUS_LABEL[d.status]}`}
+              accessibilityLabel={`${d.food_name}, ${d.quantity} ${displayUnit}, ${displayStatus}`}
             >
               <View
                 style={[
@@ -883,13 +1073,13 @@ export function Dashboard() {
                       <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
                         <View style={[styles.statusPillDot, { backgroundColor: badge.dot }]} />
                         <Text style={[styles.statusPillText, { color: badge.ink }]}>
-                          {STATUS_LABEL[d.status]}
+                          {displayStatus}
                         </Text>
                       </View>
                       <View style={[styles.portionChip, { backgroundColor: theme.muted }]}>
                         <Ionicons name="cube-outline" size={13} color={theme.textSecondary} />
                         <Text style={[styles.portionText, { color: theme.textSecondary }]}>
-                          {d.quantity} {d.unit}
+                          {d.quantity} {displayUnit}
                         </Text>
                       </View>
                     </View>
@@ -1093,6 +1283,61 @@ const styles = StyleSheet.create({
   },
   heroCtaArrow: {
     marginLeft: 'auto',
+  },
+
+  /* Environmental Impact Tracker */
+  impactCard: {
+    borderRadius: Theme.radiusXL,
+    borderWidth: 1,
+    padding: 15,
+    gap: 12,
+    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
+  },
+  impactHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  impactIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  impactTitleCopy: {
+    flex: 1,
+    gap: 1,
+  },
+  impactTitle: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 15,
+    letterSpacing: -0.2,
+  },
+  impactSub: {
+    fontFamily,
+    fontSize: 12,
+  },
+  impactMetrics: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  impactBox: {
+    flex: 1,
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    gap: 2,
+  },
+  impactValue: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 22,
+    lineHeight: 27,
+    letterSpacing: -0.5,
+  },
+  impactLabel: {
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 11.5,
   },
 
   /* Section Headers */

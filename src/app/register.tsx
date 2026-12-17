@@ -13,55 +13,78 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountHeader, accountStyles } from '@/components/account-header';
+import { AppBackground } from '@/components/app-background';
 import { Chip, PrimaryButton, TextField } from '@/components/form';
 import { GoogleSignIn } from '@/components/google-sign-in';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
+import { orgTypeLabel, useLanguage, type Language } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type RegistrationRole = 'provider' | 'partner';
 
-const ROLES: { value: RegistrationRole; title: string; text: string; types: string[] }[] = [
+const ROLES: { value: RegistrationRole; titleId: string; titleEn: string; textId: string; textEn: string; types: string[] }[] = [
   {
     value: 'provider',
-    title: 'Penyedia makanan',
-    text: 'Punya makanan berlebih yang masih layak dan ingin menyalurkannya.',
+    titleId: 'Penyedia makanan',
+    titleEn: 'Food Provider',
+    textId: 'Punya makanan berlebih yang masih layak dan ingin menyalurkannya.',
+    textEn: 'Have edible surplus food and want to share it.',
     types: ['Restoran', 'Katering', 'Toko Roti', 'Hotel', 'Kantin'],
   },
   {
     value: 'partner',
-    title: 'Mitra penyalur',
-    text: 'Menjemput dan menyalurkan makanan ke penerima yang membutuhkan.',
+    titleId: 'Mitra penyalur',
+    titleEn: 'Distribution Partner',
+    textId: 'Menjemput dan menyalurkan makanan ke penerima yang membutuhkan.',
+    textEn: 'Pick up and distribute food to people in need.',
     types: ['LSM', 'Bank Makanan', 'Yayasan', 'Komunitas'],
   },
 ];
 
-function registerErrorMessage(error: unknown) {
+function registerErrorMessage(error: unknown, lang: Language) {
   const { message, code } = error as { message?: string; code?: string };
 
   if (code === 'user_already_exists' || message?.includes('already registered')) {
-    return 'Email ini sudah terdaftar. Masuk, atau pakai lupa password bila Anda tidak ingat password.';
+    return lang === 'en'
+      ? 'This email is already registered. Sign in, or use forgot password if you do not remember your password.'
+      : 'Email ini sudah terdaftar. Masuk, atau pakai lupa password bila Anda tidak ingat password.';
   }
   if (code === 'over_email_send_rate_limit' || code === 'email_rate_limit_exceeded') {
-    return 'Terlalu banyak percobaan email. Tunggu beberapa menit lalu coba lagi.';
+    return lang === 'en'
+      ? 'Too many email attempts. Wait a few minutes and try again.'
+      : 'Terlalu banyak percobaan email. Tunggu beberapa menit lalu coba lagi.';
   }
   if (code === 'weak_password' || message?.includes('Password should be at least')) {
-    return 'Password minimal 8 karakter.';
+    return lang === 'en'
+      ? 'Password must be at least 8 characters.'
+      : 'Password minimal 8 karakter.';
   }
   if (code === 'email_address_invalid') {
-    return 'Alamat email tidak valid. Gunakan email aktif yang bisa Anda akses.';
+    return lang === 'en'
+      ? 'Invalid email address. Please use an active email you can access.'
+      : 'Alamat email tidak valid. Gunakan email aktif yang bisa Anda akses.';
   }
   if (message?.includes('Network request failed')) {
-    return 'Tidak bisa menghubungi server. Periksa koneksi internet.';
+    return lang === 'en'
+      ? 'Unable to reach the server. Check your internet connection.'
+      : 'Tidak bisa menghubungi server. Periksa koneksi internet.';
   }
-  return message ? `Gagal mendaftar: ${message}` : 'Terjadi kesalahan. Coba lagi.';
+  return message
+    ? lang === 'en'
+      ? `Registration failed: ${message}`
+      : `Gagal mendaftar: ${message}`
+    : lang === 'en'
+      ? 'Something went wrong. Please try again.'
+      : 'Terjadi kesalahan. Coba lagi.';
 }
 
 export default function Register() {
   const theme = useTheme();
   const router = useRouter();
   const { status, profile } = useAuth();
+  const { lang, pick } = useLanguage();
 
   const [role, setRole] = useState<RegistrationRole>('provider');
   const [organizationName, setOrganizationName] = useState('');
@@ -92,23 +115,28 @@ export default function Register() {
     const cleanPhone = phone.replace(/[^0-9+\s-]/g, '');
 
     if (organizationName.trim().length < 2) {
-      setError('Nama organisasi minimal 2 karakter.');
+      setError(pick('Nama organisasi minimal 2 karakter.', 'Organization name must be at least 2 characters.'));
       return;
     }
     if (address.trim().length < 5) {
-      setError('Alamat minimal 5 karakter.');
+      setError(pick('Alamat minimal 5 karakter.', 'Address must be at least 5 characters.'));
       return;
     }
     if (phone.trim() !== '' && cleanPhone !== phone.trim()) {
-      setError('Format nomor telepon tidak valid. Gunakan angka, spasi, +, atau -.');
+      setError(
+        pick(
+          'Format nomor telepon tidak valid. Gunakan angka, spasi, +, atau -.',
+          'Invalid phone number format. Use digits, spaces, +, or -.'
+        )
+      );
       return;
     }
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-      setError('Format email belum benar.');
+      setError(pick('Format email belum benar.', 'Invalid email format.'));
       return;
     }
     if (password.length < 8) {
-      setError('Password minimal 8 karakter.');
+      setError(pick('Password minimal 8 karakter.', 'Password must be at least 8 characters.'));
       return;
     }
 
@@ -137,7 +165,7 @@ export default function Register() {
       }
       router.replace(ROLE_HOME[role]);
     } catch (nextError) {
-      setError(registerErrorMessage(nextError));
+      setError(registerErrorMessage(nextError, lang));
     } finally {
       setSubmitting(false);
     }
@@ -146,20 +174,31 @@ export default function Register() {
   if (sentTo) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+        <AppBackground />
         <ScrollView contentContainerStyle={[accountStyles.content, styles.centered]}>
           <View style={[styles.successCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={[styles.mark, { backgroundColor: theme.freshSoft }]}>
               <Ionicons name="mail-open-outline" size={30} color={theme.freshInk} />
             </View>
-            <Text style={[styles.successTitle, { color: theme.text }]}>Cek email Anda</Text>
+            <Text style={[styles.successTitle, { color: theme.text }]}>
+              {pick('Cek email Anda', 'Check your email')}
+            </Text>
             <Text style={[styles.successBody, { color: theme.textSecondary }]}>
-              Kami mengirim tautan verifikasi ke <Text style={{ fontFamily: jakartaFont('bold'), color: theme.text }}>{sentTo}</Text>. Buka tautan tersebut, lalu kembali ke aplikasi untuk masuk.
+              {pick('Kami mengirim tautan verifikasi ke ', 'We sent a verification link to ')}
+              <Text style={{ fontFamily: jakartaFont('bold'), color: theme.text }}>{sentTo}</Text>
+              {pick(
+                '. Buka tautan tersebut, lalu kembali ke aplikasi untuk masuk.',
+                '. Open the link, then return to the app to sign in.'
+              )}
             </Text>
             <Text style={[styles.successHint, { color: theme.textSecondary }]}>
-              Tidak menemukannya? Periksa folder spam atau tunggu beberapa menit.
+              {pick(
+                'Tidak menemukannya? Periksa folder spam atau tunggu beberapa menit.',
+                "Can't find it? Check your spam folder or wait a few minutes."
+              )}
             </Text>
             <View style={{ width: '100%', marginTop: 6 }}>
-              <PrimaryButton label="Kembali ke login" onPress={() => router.replace('/login')} />
+              <PrimaryButton label={pick('Kembali ke login', 'Back to sign in')} onPress={() => router.replace('/login')} />
             </View>
           </View>
         </ScrollView>
@@ -169,16 +208,20 @@ export default function Register() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AppBackground />
       <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={accountStyles.content} keyboardShouldPersistTaps="handled">
           <AccountHeader />
 
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[accountStyles.title, { color: theme.text }]}>
-              Buat akun SisaBaik
+              {pick('Buat akun SisaBaik', 'Create a SisaBaik account')}
             </Text>
             <Text style={[styles.description, { color: theme.textSecondary }]}>
-              Gratis. Pilih peran, lengkapi data organisasi, lalu verifikasi email Anda.
+              {pick(
+                'Gratis. Pilih peran, lengkapi data organisasi, lalu verifikasi email Anda.',
+                'Free. Choose your role, enter organization details, then verify your email.'
+              )}
             </Text>
           </View>
 
@@ -190,7 +233,9 @@ export default function Register() {
               <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.stepText, { color: theme.primary }]}>1</Text>
               </View>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Saya mendaftar sebagai</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {pick('Saya mendaftar sebagai', 'I am registering as')}
+              </Text>
             </View>
 
             <View style={styles.roles}>
@@ -223,8 +268,12 @@ export default function Register() {
                       />
                     </View>
                     <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={[styles.roleTitle, { color: theme.text }]}>{item.title}</Text>
-                      <Text style={[styles.roleText, { color: theme.textSecondary }]}>{item.text}</Text>
+                      <Text style={[styles.roleTitle, { color: theme.text }]}>
+                        {pick(item.titleId, item.titleEn)}
+                      </Text>
+                      <Text style={[styles.roleText, { color: theme.textSecondary }]}>
+                        {pick(item.textId, item.textEn)}
+                      </Text>
                     </View>
                     <Ionicons
                       name={selected ? 'checkmark-circle' : 'ellipse-outline'}
@@ -243,24 +292,28 @@ export default function Register() {
               <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.stepText, { color: theme.primary }]}>2</Text>
               </View>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Data organisasi</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {pick('Data organisasi', 'Organization details')}
+              </Text>
             </View>
 
             <TextField
-              label="Nama organisasi"
+              label={pick('Nama organisasi', 'Organization name')}
               value={organizationName}
               onChangeText={setOrganizationName}
-              placeholder="Contoh: Dapur Ibu"
-              accessibilityLabel="Nama organisasi"
+              placeholder={pick('Contoh: Dapur Ibu', 'e.g. Ibu Kitchen')}
+              accessibilityLabel={pick('Nama organisasi', 'Organization name')}
             />
 
             <View style={styles.field}>
-              <Text style={[styles.label, { color: theme.text }]}>Jenis organisasi</Text>
+              <Text style={[styles.label, { color: theme.text }]}>
+                {pick('Jenis organisasi', 'Organization type')}
+              </Text>
               <View style={styles.chips}>
                 {selectedRole.types.map((type) => (
                   <Chip
                     key={type}
-                    label={type}
+                    label={orgTypeLabel(type, lang)}
                     selected={organizationType === type}
                     onPress={() => setOrganizationType(type)}
                   />
@@ -269,20 +322,20 @@ export default function Register() {
             </View>
 
             <TextField
-              label="Alamat"
+              label={pick('Alamat', 'Address')}
               value={address}
               onChangeText={setAddress}
-              placeholder="Alamat lengkap organisasi"
-              accessibilityLabel="Alamat"
+              placeholder={pick('Alamat lengkap organisasi', 'Full organization address')}
+              accessibilityLabel={pick('Alamat', 'Address')}
               multiline
             />
 
             <TextField
-              label="Nomor telepon (opsional)"
+              label={pick('Nomor telepon (opsional)', 'Phone number (optional)')}
               value={phone}
               onChangeText={setPhone}
               placeholder="0812xxxxxxx"
-              accessibilityLabel="Nomor telepon"
+              accessibilityLabel={pick('Nomor telepon', 'Phone number')}
               keyboardType="phone-pad"
             />
           </View>
@@ -293,14 +346,16 @@ export default function Register() {
               <View style={[styles.stepBadge, { backgroundColor: theme.secondary }]}>
                 <Text style={[styles.stepText, { color: theme.primary }]}>3</Text>
               </View>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>Akun masuk</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                {pick('Akun masuk', 'Sign-in credentials')}
+              </Text>
             </View>
 
             <TextField
               label="Email"
               value={email}
               onChangeText={setEmail}
-              placeholder="nama@contoh.com"
+              placeholder={pick('nama@contoh.com', 'name@example.com')}
               accessibilityLabel="Email"
               autoCapitalize="none"
               autoComplete="email"
@@ -313,7 +368,7 @@ export default function Register() {
               label="Password"
               value={password}
               onChangeText={setPassword}
-              placeholder="Minimal 8 karakter"
+              placeholder={pick('Minimal 8 karakter', 'At least 8 characters')}
               accessibilityLabel="Password"
               autoCapitalize="none"
               autoComplete="new-password"
@@ -331,16 +386,16 @@ export default function Register() {
             </View>
           ) : null}
 
-          <PrimaryButton label="Daftar sekarang" onPress={handleSubmit} loading={submitting} />
+          <PrimaryButton label={pick('Daftar sekarang', 'Sign up now')} onPress={handleSubmit} loading={submitting} />
 
           <Text style={[styles.footer, { color: theme.textSecondary }]}>
-            Sudah punya akun?{' '}
+            {pick('Sudah punya akun?', 'Already have an account?')}{' '}
             <Text
               accessibilityRole="link"
               onPress={() => router.replace('/login')}
               style={{ color: theme.primary, fontFamily: jakartaFont('bold') }}
             >
-              Masuk
+              {pick('Masuk', 'Sign In')}
             </Text>
           </Text>
         </ScrollView>

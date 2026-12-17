@@ -8,19 +8,44 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { useColorScheme } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { ToastProvider } from '@/components/toast';
 import { Colors } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider } from '@/lib/auth';
+import { LanguageProvider } from '@/lib/i18n';
 import { NotificationsProvider } from '@/lib/notifications';
+import { ThemePreferenceProvider } from '@/lib/theme-preference';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+function RootNavigator() {
   const colorScheme = useColorScheme();
   const reducedMotion = useReducedMotion();
+  const isDark = colorScheme === 'dark';
+
+  return (
+    <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
+      <AuthProvider>
+        <NotificationsProvider>
+          <ToastProvider>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: reducedMotion ? 'none' : 'default',
+                contentStyle: { backgroundColor: Colors[isDark ? 'dark' : 'light'].background },
+              }}
+            />
+            <StatusBar style={isDark ? 'light' : 'dark'} />
+          </ToastProvider>
+        </NotificationsProvider>
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}
+
+export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     PlusJakartaSans_400Regular,
@@ -36,19 +61,10 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AuthProvider>
-        <NotificationsProvider>
-          <ToastProvider>
-            <Stack screenOptions={{
-              headerShown: false,
-              animation: reducedMotion ? 'none' : 'default',
-              contentStyle: { backgroundColor: Colors[colorScheme === 'dark' ? 'dark' : 'light'].background },
-            }} />
-            <StatusBar style="auto" />
-          </ToastProvider>
-        </NotificationsProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <LanguageProvider>
+      <ThemePreferenceProvider>
+        <RootNavigator />
+      </ThemePreferenceProvider>
+    </LanguageProvider>
   );
 }

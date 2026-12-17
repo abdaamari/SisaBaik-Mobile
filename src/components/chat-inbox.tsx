@@ -8,8 +8,10 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  LayoutAnimation,
   Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -38,12 +40,17 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { getChatHistory, mergeMessages, type Message } from '@/lib/chat-history';
-import { hapticImpact } from '@/lib/haptics';
+import { hapticImpact, hapticSelection } from '@/lib/haptics';
+import { roleLabel, useLanguage, type Language } from '@/lib/i18n';
+import { IMAGE_BUCKET, pickImage, uploadImage, type PickedImage } from '@/lib/images';
 import { supabase } from '@/lib/supabase';
 import { useNotifications, type Notification } from '@/lib/notifications';
 import { firstUnreadMessage, notificationData } from '@/lib/feature-rules';
 import { useChatTyping } from '@/hooks/use-chat-typing';
+import { AppBackground } from './app-background';
 import { NotificationBell } from './notification-bell';
+import { PhotoLightbox } from './photo-lightbox';
+import { useToast } from './toast';
 
 export type ChatRole = 'provider' | 'partner' | 'admin';
 type ThreadKind = 'donation' | 'provider_admin' | 'partner_admin';
@@ -61,34 +68,46 @@ type Thread = {
 
 type Profile = {
   id: string;
+  username?: string | null;
   full_name: string | null;
   organization_name: string | null;
   role: string;
   avatar_url: string | null;
 };
 
-const timeFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const clockFormat = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit' });
-const daySameYearFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' });
-const dayFullFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-function formatTime(value: string) {
-  return timeFormat.format(new Date(value));
-}
-function formatClock(value: string) {
-  return clockFormat.format(new Date(value));
+type ThreadPreview = {
+  thread_id: string;
+  sender_id: string;
+  body: string;
+  image_url: string | null;
+  created_at: string;
+};
+
+function makeFormatters(locale: 'id-ID' | 'en-US') {
+  return {
+    time: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+    clock: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
+    daySameYear: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }),
+    dayFull: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
+  };
 }
 function dayKey(value: string) {
   const d = new Date(value);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
-function formatDaySeparator(value: string) {
+function formatDaySeparator(
+  value: string,
+  lang: Language,
+  daySameYearFormat: Intl.DateTimeFormat,
+  dayFullFormat: Intl.DateTimeFormat
+) {
   const d = new Date(value);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diffDays = Math.round((today - target) / 86_400_000);
-  if (diffDays === 0) return 'Hari ini';
-  if (diffDays === 1) return 'Kemarin';
+  if (diffDays === 0) return lang === 'en' ? 'Today' : 'Hari ini';
+  if (diffDays === 1) return lang === 'en' ? 'Yesterday' : 'Kemarin';
   return d.getFullYear() === now.getFullYear() ? daySameYearFormat.format(d) : dayFullFormat.format(d);
 }
 
@@ -98,14 +117,77 @@ function otherParticipant(thread: Thread, userId: string) {
   return thread.requester_id;
 }
 
-function displayName(profile: Profile | undefined, thread: Thread, role: ChatRole) {
-  if (thread.kind !== 'donation' && role !== 'admin') return 'Admin SisaBaik';
-  if (!profile) return thread.kind === 'donation' ? 'Percakapan donasi' : 'Admin SisaBaik';
-  return profile.full_name || profile.organization_name || (profile.role === 'admin' ? 'Admin SisaBaik' : 'Pengguna');
+function resolveOtherProfile(
+  thread: Thread,
+  userId: string,
+  role: ChatRole,
+  profiles: Record<string, Profile>,
+  preferredAdminId?: string
+): Profile | undefined {
+  const otherId = otherParticipant(thread, userId);
+  if (otherId) return profiles[otherId];
+  if (thread.kind !== 'donation' && role !== 'admin') {
+    if (preferredAdminId && profiles[preferredAdminId]?.role === 'admin') {
+      return profiles[preferredAdminId];
+    }
+    return Object.values(profiles).find((p) => p.role === 'admin');
+  }
+  return undefined;
+}
+
+function profileDisplayName(profile: Profile | undefined, fallback: string) {
+  const uname = profile?.username?.trim();
+  if (uname) return uname.startsWith('@') ? uname : `@${uname}`;
+  return profile?.full_name || profile?.organization_name || fallback;
+}
+
+function threadFallbackName(thread: Thread, role: ChatRole, lang: Language) {
+  if (thread.kind !== 'donation') {
+    return role === 'admin'
+      ? lang === 'en'
+        ? 'User'
+        : 'Pengguna'
+      : lang === 'en'
+        ? 'SisaBaik Admin'
+        : 'Admin SisaBaik';
+  }
+  return role === 'provider' ? roleLabel('partner', lang) : roleLabel('provider', lang);
+}
+
+function threadContextLabel(thread: Thread, role: ChatRole, lang: Language) {
+  if (thread.kind === 'donation') return thread.subject || (lang === 'en' ? 'Donation chat' : 'Chat donasi');
+  if (role === 'admin') {
+    return thread.kind === 'provider_admin'
+      ? lang === 'en'
+        ? 'Provider Support'
+        : 'Bantuan Penyedia'
+      : lang === 'en'
+        ? 'Partner Support'
+        : 'Bantuan Mitra';
+  }
+  return lang === 'en' ? 'Admin Support Chat' : 'Chat bantuan Admin';
+}
+
+function profileInitial(label: string) {
+  const clean = label.replace(/^@+/, '').trim();
+  return clean ? clean.slice(0, 1).toUpperCase() : '?';
+}
+
+function formatThreadPreview(preview: ThreadPreview | undefined, userId: string, lang: Language) {
+  if (!preview) return lang === 'en' ? 'No messages yet' : 'Belum ada pesan';
+  const prefix = preview.sender_id === userId ? (lang === 'en' ? 'You: ' : 'Anda: ') : '';
+  const cleaned = preview.body.replace(/\s+/g, ' ').trim();
+  if (preview.image_url) {
+    const caption = cleaned === '📷' ? '' : cleaned;
+    return prefix + (caption ? `📷 ${caption}` : lang === 'en' ? '📷 Photo' : '📷 Foto');
+  }
+  return prefix + (cleaned || (lang === 'en' ? 'No messages yet' : 'Belum ada pesan'));
 }
 
 export function ChatInbox({ role }: { role: ChatRole }) {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
+  const formatters = useMemo(() => makeFormatters(locale), [locale]);
   const { session } = useAuth();
   const userId = session?.user.id;
   const focused = useIsFocused();
@@ -114,17 +196,29 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   const keyboardVisible = useKeyboardVisible();
   const reducedMotion = useReducedMotion();
   const { notifications, markRead } = useNotifications();
+  const toast = useToast();
   const params = useLocalSearchParams<{ thread?: string; donation?: string }>();
   const requestedThreadId = typeof params.thread === 'string' ? params.thread : undefined;
   const requestedDonationId = typeof params.donation === 'string' ? params.donation : undefined;
 
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const pullProgress = useSharedValue(0);
+  const isDraggingInbox = useRef(false);
+  const pullArmed = useRef(false);
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [previews, setPreviews] = useState<Record<string, ThreadPreview>>({});
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState('');
   const drafts = useRef(new Map<string, string>());
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<PickedImage | null>(null);
+  const [lightbox, setLightbox] = useState<{ uri: string; caption?: string } | null>(null);
   const [unreadSince, setUnreadSince] = useState<string | null>(null);
   const [liveDividerId, setLiveDividerId] = useState<string | null>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -136,7 +230,6 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   const [messageError, setMessageError] = useState<{ text: string; before: Message | null } | null>(null);
   const latestSync = useRef<string | null>(null);
   const listRef = useRef<FlatList<Message>>(null);
-  const scrollToLatest = useRef(true);
   const nearBottom = useRef(true);
   const messageRequest = useRef<AbortController | null>(null);
   const threadRequest = useRef(0);
@@ -163,10 +256,46 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   if (unreadSince === null && firstUnreadAt) setUnreadSince(firstUnreadAt);
   useEffect(() => {
     if (!unreadIds) return;
-    void markRead(unreadIds.split(',')).catch(() => setLoadError('Pesan belum ditandai dibaca. Coba buka percakapan kembali.'));
-  }, [unreadIds, markRead]);
+    void markRead(unreadIds.split(',')).catch(() =>
+      setLoadError(
+        pick(
+          'Pesan belum ditandai dibaca. Coba buka percakapan kembali.',
+          'Messages could not be marked as read. Try reopening the conversation.'
+        )
+      )
+    );
+  }, [unreadIds, markRead, pick]);
 
   const activeThread = useMemo(() => threads.find((t) => t.id === activeThreadId) ?? null, [threads, activeThreadId]);
+  const invertedMessages = useMemo(() => [...messages].reverse(), [messages]);
+  const filteredThreads = useMemo(() => {
+    const term = searchQuery.trim().toLowerCase();
+    if (!term) return threads;
+    return threads.filter((thread) => {
+      const other = resolveOtherProfile(thread, userId ?? '', role, profiles);
+      return [
+        other?.username,
+        other?.full_name,
+        other?.organization_name,
+        thread.subject,
+        threadContextLabel(thread, role, lang),
+        previews[thread.id]?.body,
+      ].some((field) => field?.toLowerCase().includes(term));
+    });
+  }, [threads, searchQuery, userId, role, profiles, previews, lang]);
+  const handleCopyMessage = useCallback(async (body: string) => {
+    hapticImpact();
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(body);
+        toast.show({ title: pick('Pesan disalin', 'Message copied'), tone: 'success' });
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+    await Share.share({ message: body }).catch(() => {});
+  }, [toast, pick]);
   const dividerId = useMemo(() => firstUnreadMessage(messages, userId ?? '', unreadSince) ?? liveDividerId,
     [messages, userId, unreadSince, liveDividerId]);
   const selectThread = useCallback((id: string | null) => {
@@ -178,12 +307,13 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     setLoadingMessages(!!id);
     setOlderBefore(null);
     setMessageError(null);
-    scrollToLatest.current = true;
     nearBottom.current = true;
     const saved = id ? drafts.current.get(id) ?? '' : '';
     setDraft(saved);
     setSelection({ start: saved.length, end: saved.length });
     setEmojiOpen(false);
+    setAttachOpen(false);
+    setPendingPhoto(null);
     setUnreadSince(id ? unreadByThread.get(id)?.at(-1)?.created_at ?? null : null);
     setLiveDividerId(null);
     setActiveThreadId(id);
@@ -197,7 +327,12 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       if (role !== 'admin') {
         const { error } = await supabase.rpc('get_or_create_support_chat');
         if (request !== threadRequest.current) return;
-        if (error) supportWarning = `Chat bantuan belum tersedia: ${error.message}`;
+        if (error) {
+          supportWarning = pick(
+            `Chat bantuan belum tersedia: ${error.message}`,
+            `Support chat is not available yet: ${error.message}`
+          );
+        }
       }
       const next: Thread[] = [];
       for (let offset = 0; ; offset += 100) {
@@ -217,20 +352,29 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       setThreads([...new Map(next.map(thread => [thread.id, thread])).values()]);
       const displayProfiles: Profile[] = [];
       for (let offset = 0; ; offset += 100) {
-        const { data, error } = await supabase.rpc('get_chat_profiles').order('id').range(offset, offset + 99);
+        const { data, error } = await supabase.rpc('get_chat_profiles_v2').order('id').range(offset, offset + 99);
         if (request !== threadRequest.current) return;
         if (error) throw new Error(error.message);
         displayProfiles.push(...data as Profile[]);
         if (data.length < 100) break;
       }
       setProfiles(Object.fromEntries(displayProfiles.map(profile => [profile.id, profile])));
+      const { data: previewRows } = await supabase.rpc('get_chat_thread_previews');
+      if (request !== threadRequest.current) return;
+      if (Array.isArray(previewRows)) {
+        setPreviews(Object.fromEntries((previewRows as ThreadPreview[]).map((p) => [p.thread_id, p])));
+      }
       setLoadError(supportWarning);
     } catch (cause) {
-      if (request === threadRequest.current) setLoadError(cause instanceof Error ? cause.message : 'Percakapan gagal dimuat.');
+      if (request === threadRequest.current) {
+        setLoadError(
+          cause instanceof Error ? cause.message : pick('Percakapan gagal dimuat.', 'Failed to load conversations.')
+        );
+      }
     } finally {
       if (request === threadRequest.current) setLoadingThreads(false);
     }
-  }, [role, userId]);
+  }, [role, userId, pick]);
 
   useFocusEffect(useCallback(() => {
     const requested = requestedThreadId
@@ -254,14 +398,72 @@ export function ChatInbox({ role }: { role: ChatRole }) {
         const updated = payload.new as Thread;
         setThreads(current => current.map(t => t.id === updated.id ? updated : t)
           .sort((a, b) => Date.parse(b.last_message_at) - Date.parse(a.last_message_at) || a.id.localeCompare(b.id)));
+        void supabase.rpc('get_chat_thread_previews').then(({ data }) => {
+          if (active && Array.isArray(data)) {
+            setPreviews(Object.fromEntries((data as ThreadPreview[]).map((p) => [p.thread_id, p])));
+          }
+        });
       })
       .subscribe(status => { if (active && status === 'SUBSCRIBED') void loadThreads(); });
     return () => {
       active = false;
       threadRequest.current++;
+      setSearchVisible(false);
+      setSearchQuery('');
+      setSearchFocused(false);
+      pullArmed.current = false;
+      isDraggingInbox.current = false;
+      pullProgress.set(0);
       void supabase.removeChannel(channel);
     };
-  }, [loadThreads, userId]));
+  }, [loadThreads, userId, pullProgress]));
+
+  const pullHintAnimatedStyle = useAnimatedStyle(() => {
+    const p = Math.max(0, Math.min(1, pullProgress.get()));
+    return {
+      opacity: p,
+      transform: [{ translateY: -6 + p * 10 }, { scale: 0.9 + p * 0.1 }],
+    };
+  });
+
+  const animateInboxLayout = useCallback(() => {
+    if (reducedMotion || Platform.OS === 'web') return;
+    LayoutAnimation.configureNext({
+      duration: 240,
+      create: {
+        type: LayoutAnimation.Types.easeInEaseOut,
+        property: LayoutAnimation.Properties.opacity,
+      },
+      update: {
+        type: LayoutAnimation.Types.spring,
+        springDamping: 0.88,
+      },
+      delete: {
+        type: LayoutAnimation.Types.easeInEaseOut,
+        property: LayoutAnimation.Properties.opacity,
+      },
+    });
+  }, [reducedMotion]);
+
+  const openSearch = useCallback((focusInput = false) => {
+    hapticSelection();
+    pullArmed.current = false;
+    pullProgress.set(0);
+    animateInboxLayout();
+    setSearchVisible(true);
+    if (focusInput) {
+      setTimeout(() => searchInputRef.current?.focus(), 140);
+    }
+  }, [pullProgress, animateInboxLayout]);
+
+  const closeSearch = useCallback(() => {
+    hapticSelection();
+    searchInputRef.current?.blur();
+    animateInboxLayout();
+    setSearchQuery('');
+    setSearchFocused(false);
+    setSearchVisible(false);
+  }, [animateInboxLayout]);
 
   const loadMessages = useCallback(async (threadId: string, before: Message | null = null) => {
     if (currentThread.current !== threadId) return;
@@ -277,16 +479,20 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       if (!since) setOlderBefore(page.olderBefore);
       if (!before && page.messages.length) {
         latestSync.current = page.messages.at(-1)!.created_at;
-        if (nearBottom.current && since !== latestSync.current) scrollToLatest.current = true;
       }
       page.messages.forEach((m) => skipAnimIds.current.add(m.id));
       setMessages(current => mergeMessages(current, page.messages));
     } catch (cause) {
-      if (!request.signal.aborted) setMessageError({ text: cause instanceof Error ? cause.message : 'Pesan gagal dimuat.', before });
+      if (!request.signal.aborted) {
+        setMessageError({
+          text: cause instanceof Error ? cause.message : pick('Pesan gagal dimuat.', 'Failed to load messages.'),
+          before,
+        });
+      }
     } finally {
       if (!request.signal.aborted) setLoadingMessages(false);
     }
-  }, []);
+  }, [pick]);
 
   useFocusEffect(useCallback(() => {
     if (!activeThreadId) {
@@ -301,8 +507,20 @@ export function ChatInbox({ role }: { role: ChatRole }) {
         const incoming = payload.new as Message;
         if (!active || currentThread.current !== incoming.thread_id) return;
         if (incoming.sender_id !== userId) setLiveDividerId(current => current ?? incoming.id);
-        scrollToLatest.current = nearBottom.current;
         setMessages(current => mergeMessages(current, [incoming]));
+        setPreviews((current) => ({
+          ...current,
+          [incoming.thread_id]: {
+            thread_id: incoming.thread_id,
+            sender_id: incoming.sender_id,
+            body: incoming.body,
+            image_url: incoming.image_url ?? null,
+            created_at: incoming.created_at,
+          },
+        }));
+        if (nearBottom.current) {
+          requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
+        }
       })
       .subscribe(status => {
         if (status === 'SUBSCRIBED') void initial.then(() => {
@@ -326,48 +544,117 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     updateTyping(text);
   };
 
+  const handlePickPhoto = async (source: 'library' | 'camera') => {
+    if (sending) return;
+    hapticSelection();
+    setAttachOpen(false);
+    setEmojiOpen(false);
+    try {
+      const picked = await pickImage(source, { allowsEditing: false });
+      if (picked) setPendingPhoto(picked);
+    } catch (error) {
+      Alert.alert(
+        pick('Foto gagal dipilih', 'Could not select photo'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
+    }
+  };
+
+  const handleOpenImage = useCallback((uri: string, caption?: string) => {
+    setLightbox({ uri, caption });
+  }, []);
+
   const send = async () => {
     const body = draft.trim();
-    if (!body || !activeThreadId || !userId || sendLock.current) return;
+    const photo = pendingPhoto;
+    if ((!body && !photo) || !activeThreadId || !userId || sendLock.current) return;
     if (body.length > 2000) {
-      Alert.alert('Pesan terlalu panjang', 'Maksimal 2000 karakter.');
+      Alert.alert(
+        pick('Pesan terlalu panjang', 'Message too long'),
+        pick('Maksimal 2000 karakter.', 'Maximum 2000 characters.')
+      );
       return;
     }
     setSending(true);
     sendLock.current = true;
     hapticImpact();
     setEmojiOpen(false);
+    setAttachOpen(false);
     const threadId = activeThreadId;
     pendingSeq.current += 1;
     const pendingId = `pending:${pendingSeq.current}`;
-    scrollToLatest.current = true;
     const sentAt = new Date().toISOString().replace('Z', '+00:00');
-    setMessages(current => [...current, { id: pendingId, thread_id: threadId, sender_id: userId, body, created_at: sentAt }]);
+    const optimisticBody = body || (photo ? '📷' : '');
+    setMessages(current => [
+      ...current,
+      {
+        id: pendingId,
+        thread_id: threadId,
+        sender_id: userId,
+        body: optimisticBody,
+        image_url: photo?.uri ?? null,
+        created_at: sentAt,
+      },
+    ]);
+    requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
     editDraft('');
+    setPendingPhoto(null);
     setSelection({ start: 0, end: 0 });
+    let uploaded: { path: string; url: string } | null = null;
     try {
-      const { data, error } = await supabase.rpc('send_chat_message', { p_thread_id: threadId, p_body: body });
+      if (photo) {
+        uploaded = await uploadImage(photo, `${userId}/chat`);
+      }
+      const { data, error } = uploaded
+        ? await supabase.rpc('send_chat_photo_message', {
+            p_thread_id: threadId,
+            p_image_url: uploaded.url,
+            p_body: body,
+          })
+        : await supabase.rpc('send_chat_message', { p_thread_id: threadId, p_body: body });
       if (error) throw error;
-      if (!data) throw new Error('Server belum mengonfirmasi pesan.');
+      if (!data) throw new Error(pick('Server belum mengonfirmasi pesan.', 'Server has not confirmed the message.'));
       skipAnimIds.current.add(data as string);
+      const confirmedUrl = uploaded?.url ?? null;
       if (currentThread.current === threadId) {
         setMessages(current => current.some(m => m.id === data)
           ? current.filter(m => m.id !== pendingId)
-          : current.map(m => m.id === pendingId ? { ...m, id: data as string } : m));
+          : current.map(m =>
+              m.id === pendingId
+                ? { ...m, id: data as string, ...(confirmedUrl ? { image_url: confirmedUrl } : {}) }
+                : m
+            ));
       }
       setThreads(current => {
         const thread = current.find(t => t.id === threadId);
         if (!thread || thread.last_message_at >= sentAt) return current;
         return [{ ...thread, last_message_at: sentAt }, ...current.filter(t => t.id !== threadId)];
       });
+      setPreviews((current) => ({
+        ...current,
+        [threadId]: {
+          thread_id: threadId,
+          sender_id: userId,
+          body: optimisticBody,
+          image_url: confirmedUrl,
+          created_at: sentAt,
+        },
+      }));
     } catch (error) {
-      drafts.current.set(threadId, draft);
+      if (uploaded?.path) {
+        await supabase.storage.from(IMAGE_BUCKET).remove([uploaded.path]).catch(() => {});
+      }
+      if (draft) drafts.current.set(threadId, draft);
       if (currentThread.current === threadId) {
         setMessages(current => current.filter(m => m.id !== pendingId));
         setDraft(draft);
         setSelection({ start: draft.length, end: draft.length });
+        if (photo) setPendingPhoto(photo);
       }
-      Alert.alert('Pesan gagal dikirim', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Pesan gagal dikirim', 'Failed to send message'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setSending(false);
       sendLock.current = false;
@@ -385,9 +672,13 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   }
 
   if (activeThread) {
-    const otherId = otherParticipant(activeThread, userId ?? '');
-    const other = otherId ? profiles[otherId] : undefined;
-    const title = activeThread.kind === 'donation' ? activeThread.subject : displayName(other, activeThread, role);
+    const lastOtherSenderId =
+      activeThread.kind !== 'donation' && role !== 'admin'
+        ? [...messages].reverse().find((m) => m.sender_id !== userId)?.sender_id
+        : undefined;
+    const other = resolveOtherProfile(activeThread, userId ?? '', role, profiles, lastOtherSenderId);
+    const title = profileDisplayName(other, threadFallbackName(activeThread, role, lang));
+    const meta = threadContextLabel(activeThread, role, lang);
 
     return (
       <SafeAreaView
@@ -399,33 +690,31 @@ export function ChatInbox({ role }: { role: ChatRole }) {
             <Pressable
               onPress={() => selectThread(null)}
               accessibilityRole="button"
-              accessibilityLabel="Kembali ke daftar pesan"
+              accessibilityLabel={pick('Kembali ke daftar pesan', 'Back to messages list')}
               style={({ pressed }) => [styles.back, { backgroundColor: theme.muted, opacity: pressed ? 0.75 : 1 }]}
             >
               <Ionicons name="arrow-back" size={20} color={theme.text} />
             </Pressable>
-            <View style={[styles.chatHeaderAvatar, { backgroundColor: theme.secondary }]}>
-              {other?.avatar_url ? (
-                <Image source={other.avatar_url} cachePolicy="memory-disk" style={styles.chatHeaderAvatar} />
-              ) : (
-                <Ionicons
-                  name={activeThread.kind === 'donation' ? 'basket-outline' : 'shield-checkmark-outline'}
-                  size={18}
-                  color={theme.primary}
-                />
-              )}
-            </View>
+            <ChatAvatar
+              uri={other?.avatar_url}
+              label={title}
+              size={38}
+              hasProfile={!!other}
+              fallbackIcon={activeThread.kind === 'donation' ? 'basket-outline' : 'shield-checkmark-outline'}
+            />
             <View style={styles.chatHeaderText}>
               <Text numberOfLines={1} style={[styles.chatTitle, { color: theme.text }]}>{title}</Text>
-              <Text style={[styles.chatMeta, { color: theme.textSecondary }]}>
-                {activeThread.kind === 'donation' ? 'Chat donasi' : 'Chat bantuan Admin'}
+              <Text numberOfLines={1} style={[styles.chatMeta, { color: theme.textSecondary }]}>
+                {meta}
               </Text>
             </View>
           </View>
           {loadError ? <Text accessibilityRole="alert" style={[styles.empty, { color: theme.urgentInk }]}>{loadError}</Text> : null}
           {messageError ? (
             <Pressable accessibilityRole="button" onPress={() => void loadMessages(activeThread.id, messageError.before)}>
-              <Text style={[styles.empty, { color: theme.urgentInk }]}>{messageError.text} · Coba lagi</Text>
+              <Text style={[styles.empty, { color: theme.urgentInk }]}>
+                {messageError.text} · {pick('Coba lagi', 'Try again')}
+              </Text>
             </Pressable>
           ) : null}
           {typing ? <TypingIndicator /> : null}
@@ -434,54 +723,148 @@ export function ChatInbox({ role }: { role: ChatRole }) {
             <ChatWallpaper />
             {loadingMessages && !messages.length ? (
               <View style={styles.center}><ActivityIndicator color={theme.primary} /></View>
+            ) : !messages.length ? (
+              <View style={styles.center}>
+                {messageError ? null : (
+                  <Text style={[styles.empty, { color: theme.textSecondary }]}>
+                    {pick('Belum ada pesan. Mulai percakapan.', 'No messages yet. Start the conversation.')}
+                  </Text>
+                )}
+              </View>
             ) : (
               <FlatList
                 key={activeThread.id}
                 ref={listRef}
-                data={messages}
+                data={invertedMessages}
+                inverted
                 keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-                onScrollBeginDrag={() => { scrollToLatest.current = false; }}
                 onScroll={({ nativeEvent: e }) => {
-                  nearBottom.current = e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 80;
+                  nearBottom.current = e.contentOffset.y < 80;
                 }}
                 scrollEventThrottle={64}
                 keyExtractor={(item) => item.id}
-                contentContainerStyle={styles.messages}
-                maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
-                onContentSizeChange={() => {
-                  if (scrollToLatest.current) listRef.current?.scrollToEnd({ animated: false });
-                  scrollToLatest.current = false;
-                }}
-                ListHeaderComponent={olderBefore ? (
-                  <Pressable accessibilityRole="button" disabled={loadingMessages} onPress={() => {
-                    scrollToLatest.current = false;
-                    void loadMessages(activeThread.id, olderBefore);
-                  }} style={{ padding: 14 }}>
-                    <Text style={{ color: theme.primary }}>{loadingMessages ? 'Memuat…' : 'Muat pesan sebelumnya'}</Text>
+                contentContainerStyle={[styles.messages, styles.messagesInverted]}
+                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                ListFooterComponent={olderBefore ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={loadingMessages}
+                    onPress={() => void loadMessages(activeThread.id, olderBefore)}
+                    style={{ padding: 14, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: theme.primary, fontFamily: jakartaFont('semibold') }}>
+                      {loadingMessages ? pick('Memuat…', 'Loading…') : pick('Muat pesan sebelumnya', 'Load earlier messages')}
+                    </Text>
                   </Pressable>
                 ) : undefined}
-                ListEmptyComponent={messageError ? undefined :
-                  <Text style={[styles.empty, { color: theme.textSecondary }]}>Belum ada pesan. Mulai percakapan.</Text>
-                }
                 renderItem={({ item, index }) => {
                   const mine = item.sender_id === userId;
-                  const sender = mine ? 'Anda' : profiles[item.sender_id]?.full_name || profiles[item.sender_id]?.organization_name ||
-                    (activeThread.kind === 'donation' ? role === 'provider' ? 'Mitra penyalur' : 'Penyedia makanan' : role === 'admin' ? 'Pengguna' : 'Admin SisaBaik');
-                  const showDate = index === 0 || dayKey(messages[index - 1].created_at) !== dayKey(item.created_at);
+                  const senderProfile = profiles[item.sender_id];
+                  const fallbackSender = threadFallbackName(activeThread, role, lang);
+                  const sender = mine ? pick('Anda', 'You') : profileDisplayName(senderProfile, fallbackSender);
+                  const olderMsg = index < invertedMessages.length - 1 ? invertedMessages[index + 1] : null;
+                  const showDate = !olderMsg || dayKey(olderMsg.created_at) !== dayKey(item.created_at);
+                  const isDivider = item.id === dividerId;
+                  const showSenderMeta = !mine && (showDate || isDivider || !olderMsg || olderMsg.sender_id !== item.sender_id);
                   return (
                     <MessageBubble
                       message={item}
                       mine={mine}
                       sender={sender}
-                      divider={item.id === dividerId}
-                      dateLabel={showDate ? formatDaySeparator(item.created_at) : undefined}
+                      senderAvatarUrl={senderProfile?.avatar_url ?? null}
+                      showSenderMeta={showSenderMeta}
+                      divider={isDivider}
+                      dateLabel={
+                        showDate
+                          ? formatDaySeparator(item.created_at, lang, formatters.daySameYear, formatters.dayFull)
+                          : undefined
+                      }
+                      timeLabel={formatters.clock.format(new Date(item.created_at))}
                       animate={!skipAnimIds.current.has(item.id)}
+                      onLongPress={handleCopyMessage}
+                      onOpenImage={handleOpenImage}
                     />
                   );
                 }}
               />
             )}
           </View>
+
+          {pendingPhoto ? (
+            <Animated.View
+              entering={reducedMotion ? undefined : FadeInDown.duration(180)}
+              exiting={reducedMotion ? undefined : FadeOutDown.duration(130)}
+              style={[styles.photoPreviewBar, { backgroundColor: theme.card, borderTopColor: theme.border }]}
+            >
+              <View style={styles.photoPreviewInner}>
+                <Image
+                  source={pendingPhoto.uri}
+                  contentFit="cover"
+                  style={[styles.photoPreviewThumb, { borderColor: theme.border }]}
+                  accessibilityLabel={pick('Pratinjau foto yang akan dikirim', 'Preview of photo to send')}
+                />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.photoPreviewTitle, { color: theme.text }]}>
+                    {pick('Foto siap dikirim', 'Photo ready to send')}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.photoPreviewSub, { color: theme.textSecondary }]}>
+                    {pick('Tambah keterangan atau tekan kirim', 'Add a caption or tap send')}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setPendingPhoto(null)}
+                  disabled={sending}
+                  accessibilityRole="button"
+                  accessibilityLabel={pick('Batalkan foto', 'Remove photo')}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.photoRemoveBtn, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Ionicons name="close-circle" size={24} color={theme.textSecondary} />
+                </Pressable>
+              </View>
+            </Animated.View>
+          ) : null}
+
+          {attachOpen ? (
+            <Animated.View
+              entering={reducedMotion ? undefined : FadeInDown.duration(180)}
+              exiting={reducedMotion ? undefined : FadeOutDown.duration(130)}
+              style={[styles.attachTray, { backgroundColor: theme.card, borderTopColor: theme.border }]}
+            >
+              <View style={styles.attachTrayInner}>
+                <Pressable
+                  onPress={() => void handlePickPhoto('library')}
+                  disabled={sending}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.attachOption,
+                    { backgroundColor: theme.secondary, opacity: pressed ? 0.8 : 1 },
+                  ]}
+                >
+                  <Ionicons name="images-outline" size={19} color={theme.primary} />
+                  <Text style={[styles.attachOptionText, { color: theme.primary }]}>
+                    {pick('Pilih dari Galeri', 'Choose from Gallery')}
+                  </Text>
+                </Pressable>
+                {Platform.OS !== 'web' ? (
+                  <Pressable
+                    onPress={() => void handlePickPhoto('camera')}
+                    disabled={sending}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.attachOption,
+                      { backgroundColor: theme.freshSoft, opacity: pressed ? 0.8 : 1 },
+                    ]}
+                  >
+                    <Ionicons name="camera-outline" size={19} color={theme.freshInk} />
+                    <Text style={[styles.attachOptionText, { color: theme.freshInk }]}>
+                      {pick('Ambil Foto', 'Take Photo')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </Animated.View>
+          ) : null}
 
           {emojiOpen ? (
             <Animated.View
@@ -490,7 +873,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               style={[styles.emojiTray, { backgroundColor: theme.card, borderTopColor: theme.border }]}
             >
               {['😊', '😀', '😂', '❤️', '👍', '🙏', '🎉', '🤝', '🍱', '🍞', '🚚', '📍', '✅', '👋', '🥰', '😅'].map(emoji => (
-                <Pressable key={emoji} disabled={sending} accessibilityRole="button" accessibilityLabel={`Tambahkan ${emoji}`} style={({ pressed }) => [styles.emojiButton, { transform: [{ scale: pressed ? 1.25 : 1 }] }]} onPress={() => {
+                <Pressable key={emoji} disabled={sending} accessibilityRole="button" accessibilityLabel={pick(`Tambahkan ${emoji}`, `Insert ${emoji}`)} style={({ pressed }) => [styles.emojiButton, { transform: [{ scale: pressed ? 1.25 : 1 }] }]} onPress={() => {
                   const { start, end } = selection;
                   const next = draft.slice(0, start) + emoji + draft.slice(end);
                   if (next.length > 2000) return;
@@ -512,8 +895,37 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               },
             ]}
           >
-            <Pressable accessibilityRole="button" accessibilityLabel="Pilih emoji" accessibilityState={{ expanded: emojiOpen, disabled: sending }} disabled={sending} onPress={() => setEmojiOpen(open => !open)} style={styles.emojiButton}>
-              <Ionicons name="happy-outline" size={24} color={theme.text} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pick('Kirim foto', 'Attach photo')}
+              accessibilityState={{ expanded: attachOpen, disabled: sending }}
+              disabled={sending}
+              onPress={() => {
+                hapticSelection();
+                setEmojiOpen(false);
+                setAttachOpen(open => !open);
+              }}
+              style={styles.composerIconBtn}
+            >
+              <Ionicons
+                name={attachOpen ? 'close-circle-outline' : 'image-outline'}
+                size={23}
+                color={attachOpen || pendingPhoto ? theme.primary : theme.text}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pick('Pilih emoji', 'Choose emoji')}
+              accessibilityState={{ expanded: emojiOpen, disabled: sending }}
+              disabled={sending}
+              onPress={() => {
+                hapticSelection();
+                setAttachOpen(false);
+                setEmojiOpen(open => !open);
+              }}
+              style={styles.composerIconBtn}
+            >
+              <Ionicons name="happy-outline" size={23} color={emojiOpen ? theme.primary : theme.text} />
             </Pressable>
             <TextInput
               ref={inputRef}
@@ -524,21 +936,25 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               onBlur={stopTyping}
               editable={!sending}
               maxLength={2000}
-              placeholder="Tulis pesan..."
+              placeholder={
+                pendingPhoto
+                  ? pick('Tambah keterangan foto (opsional)...', 'Add a caption (optional)...')
+                  : pick('Tulis pesan...', 'Write a message...')
+              }
               placeholderTextColor={theme.textSecondary}
-              accessibilityLabel="Tulis pesan"
+              accessibilityLabel={pick('Tulis pesan', 'Write a message')}
               multiline
               returnKeyType="send"
               submitBehavior="submit"
               onSubmitEditing={() => {
-                if (!sending && draft.trim() !== '') void send();
+                if (!sending && (draft.trim() !== '' || pendingPhoto !== null)) void send();
               }}
               onKeyPress={(event) => {
                 if (Platform.OS !== 'web') return;
                 const nativeEvent = event.nativeEvent as { key?: string; shiftKey?: boolean };
                 if (nativeEvent.key === 'Enter' && !nativeEvent.shiftKey) {
                   event.preventDefault();
-                  if (!sending && draft.trim() !== '') void send();
+                  if (!sending && (draft.trim() !== '' || pendingPhoto !== null)) void send();
                 }
               }}
               style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.input }]}
@@ -546,10 +962,16 @@ export function ChatInbox({ role }: { role: ChatRole }) {
             <AnimatedSendButton
               onPress={send}
               sending={sending}
-              disabled={sending || draft.trim() === ''}
+              disabled={sending || (draft.trim() === '' && !pendingPhoto)}
             />
           </View>
         </KeyboardAvoidingView>
+        <PhotoLightbox
+          visible={!!lightbox}
+          uri={lightbox?.uri}
+          caption={lightbox?.caption}
+          onClose={() => setLightbox(null)}
+        />
       </SafeAreaView>
     );
   }
@@ -559,94 +981,384 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       edges={tabBarHeight > 0 ? ['top', 'left', 'right'] : undefined}
       style={[styles.safe, { backgroundColor: theme.background }]}
     >
+      <AppBackground />
       <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>Pesan</Text>
-          <NotificationBell />
+        <View style={styles.headerTopRow}>
+          <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
+            {pick('Pesan', 'Messages')}
+          </Text>
+          <View style={styles.headerActions}>
+            {threads.length > 0 ? (
+              <HeaderSearchToggle
+                active={searchVisible}
+                onPress={() => (searchVisible ? closeSearch() : openSearch(true))}
+              />
+            ) : null}
+            <NotificationBell />
+          </View>
         </View>
-        {loadError ? <Pressable accessibilityRole="button" onPress={loadThreads}><Text style={{ color: theme.urgentInk }}>{loadError} · Coba lagi</Text></Pressable> : null}
+        {loadError ? (
+          <Pressable accessibilityRole="button" onPress={loadThreads}>
+            <Text style={{ color: theme.urgentInk }}>
+              {loadError} · {pick('Coba lagi', 'Try again')}
+            </Text>
+          </Pressable>
+        ) : null}
         <Text style={[styles.description, { color: theme.textSecondary }]}>
-          {role === 'admin' ? 'Percakapan bantuan dari provider dan mitra.' : 'Percakapan privat dengan mitra donasi dan Admin.'}
+          {role === 'admin'
+            ? pick('Percakapan bantuan dari provider dan mitra.', 'Support conversations from providers and partners.')
+            : pick('Percakapan privat dengan mitra donasi dan Admin.', 'Private conversations with donation partners and Admin.')}
         </Text>
-      </View>
-      <FlatList
-        data={threads}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.list, tabBarHeight > 0 ? { paddingBottom: 24 + tabBarHeight } : null]}
-        ListEmptyComponent={
-          <Card>
-            <View style={styles.emptyBox}>
-              <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
-                <Ionicons name="chatbubbles-outline" size={26} color={theme.primary} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada percakapan</Text>
-              <Text style={[styles.empty, { color: theme.textSecondary }]}>
-                {role === 'admin'
-                  ? 'Percakapan bantuan dari provider dan mitra akan muncul di sini.'
-                  : 'Buka detail donasi untuk menghubungi penyedia, atau mulai chat bantuan dengan Admin.'}
-              </Text>
-            </View>
-          </Card>
-        }
-        renderItem={({ item }) => {
-          const otherId = otherParticipant(item, userId ?? '');
-          const other = otherId ? profiles[otherId] : undefined;
-          const unreadCount = unreadByThread.get(item.id)?.length ?? 0;
-          const title = item.kind === 'donation' ? item.subject : displayName(other, item, role);
-          const subtitle = item.kind === 'donation' ? 'Chat donasi' : role === 'admin' ? displayName(other, item, role) : 'Admin SisaBaik';
-          return (
-            <Pressable
-              onPress={() => selectThread(item.id)}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.thread,
+
+        {/* Native-smooth Pull-to-Reveal Search Bar */}
+        {searchVisible ? (
+          <View style={styles.searchRow}>
+            <View
+              style={[
+                styles.searchBox,
                 {
                   backgroundColor: theme.card,
-                  borderColor: unreadCount > 0 ? theme.primary : theme.border,
-                  opacity: pressed ? 0.82 : 1,
+                  borderColor: searchFocused ? theme.primary : theme.border,
                 },
               ]}
             >
-              <View style={[styles.avatar, { backgroundColor: theme.secondary }]}>
-                {other?.avatar_url ? (
-                  <Image source={other.avatar_url} cachePolicy="memory-disk" style={styles.avatar} />
-                ) : (
-                  <Ionicons
-                    name={item.kind === 'donation' ? 'basket-outline' : 'chatbubble-ellipses-outline'}
-                    size={21}
-                    color={theme.primary}
-                  />
-                )}
-              </View>
-              <View style={styles.threadBody}>
-                <View style={styles.threadTopRow}>
-                  <Text numberOfLines={1} style={[styles.threadTitle, { color: theme.text }]}>{title}</Text>
-                  <Text style={[styles.threadTime, { color: unreadCount > 0 ? theme.primary : theme.textSecondary }]}>
-                    {formatTime(item.last_message_at)}
-                  </Text>
-                </View>
-                <View style={styles.threadBottomRow}>
-                  <View style={[styles.kindPill, { backgroundColor: theme.muted }]}>
-                    <Text numberOfLines={1} style={[styles.kindPillText, { color: theme.textSecondary }]}>
-                      {subtitle}
-                    </Text>
-                  </View>
-                  {unreadCount > 0 ? (
-                    <View style={[styles.unreadBadge, { backgroundColor: theme.primary }]}>
-                      <Text style={[styles.unreadBadgeText, { color: theme.primaryForeground }]}>
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              </View>
+              <Ionicons
+                name="search-outline"
+                size={18}
+                color={searchFocused ? theme.primary : theme.textSecondary}
+              />
+              <TextInput
+                ref={searchInputRef}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setSearchFocused(false)}
+                placeholder={pick('Cari username atau donasi...', 'Search username or donation...')}
+                placeholderTextColor={theme.textSecondary}
+                accessibilityLabel={pick('Cari percakapan', 'Search conversations')}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+                style={[styles.searchInput, { color: theme.text }]}
+              />
+              {searchQuery.length > 0 ? (
+                <Pressable
+                  onPress={() => setSearchQuery('')}
+                  accessibilityRole="button"
+                  accessibilityLabel={pick('Hapus pencarian', 'Clear search')}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close-circle" size={18} color={theme.textSecondary} />
+                </Pressable>
+              ) : null}
+            </View>
+            <Pressable
+              onPress={closeSearch}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.cancelSearchBtn, { opacity: pressed ? 0.65 : 1 }]}
+            >
+              <Text style={[styles.cancelSearchText, { color: theme.primary }]}>
+                {pick('Batal', 'Cancel')}
+              </Text>
             </Pressable>
-          );
-        }}
-      />
+          </View>
+        ) : null}
+      </View>
+      <View style={styles.inboxListStage}>
+        {/* Floating pull hint (100% GPU transform/opacity, zero React re-renders during scroll) */}
+        {!searchVisible && threads.length > 0 ? (
+          <Animated.View pointerEvents="none" style={[styles.pullHintFloating, pullHintAnimatedStyle]}>
+            <View style={[styles.pullHintPill, { backgroundColor: theme.secondary }]}>
+              <Ionicons name="search" size={13} color={theme.primary} />
+              <Text style={[styles.pullHintText, { color: theme.primary }]}>
+                {pick('Tarik untuk mencari', 'Pull to search')}
+              </Text>
+            </View>
+          </Animated.View>
+        ) : null}
+
+        <FlatList
+          data={filteredThreads}
+          keyExtractor={(item) => item.id}
+          alwaysBounceVertical
+          keyboardDismissMode="on-drag"
+          scrollEventThrottle={16}
+          onScrollBeginDrag={() => {
+            isDraggingInbox.current = true;
+          }}
+          onScroll={({ nativeEvent: e }) => {
+            const y = e.contentOffset.y;
+            if (!searchVisible && threads.length > 0 && isDraggingInbox.current) {
+              if (y < -4) {
+                pullProgress.set(Math.min(1, Math.abs(y) / 48));
+                if (y <= -48 && !pullArmed.current) {
+                  pullArmed.current = true;
+                  hapticSelection();
+                } else if (y > -40 && pullArmed.current) {
+                  pullArmed.current = false;
+                }
+              } else {
+                if (pullProgress.get() > 0) pullProgress.set(0);
+                pullArmed.current = false;
+              }
+            } else if (
+              searchVisible &&
+              isDraggingInbox.current &&
+              !searchFocused &&
+              searchQuery.trim() === '' &&
+              y > 44
+            ) {
+              animateInboxLayout();
+              setSearchVisible(false);
+            }
+          }}
+          onScrollEndDrag={() => {
+            isDraggingInbox.current = false;
+            if (pullArmed.current && !searchVisible) {
+              openSearch(false);
+              return;
+            }
+            if (pullProgress.get() > 0) {
+              pullProgress.set(reducedMotion ? 0 : withTiming(0, { duration: 160 }));
+            }
+          }}
+          contentContainerStyle={[styles.list, tabBarHeight > 0 ? { paddingBottom: 24 + tabBarHeight } : null]}
+          ListEmptyComponent={
+            <Card>
+              <View style={styles.emptyBox}>
+                <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
+                  <Ionicons name={searchQuery.trim() ? 'search-outline' : 'chatbubbles-outline'} size={26} color={theme.primary} />
+                </View>
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                  {searchQuery.trim()
+                    ? pick('Percakapan tidak ditemukan', 'No conversations found')
+                    : pick('Belum ada percakapan', 'No conversations yet')}
+                </Text>
+                <Text style={[styles.empty, { color: theme.textSecondary }]}>
+                  {searchQuery.trim()
+                    ? pick(
+                        `Tidak ada chat yang cocok dengan "${searchQuery.trim()}".`,
+                        `No chats match "${searchQuery.trim()}".`
+                      )
+                    : role === 'admin'
+                      ? pick(
+                          'Percakapan bantuan dari provider dan mitra akan muncul di sini.',
+                          'Support conversations from providers and partners will appear here.'
+                        )
+                      : pick(
+                          'Buka detail donasi untuk menghubungi penyedia, atau mulai chat bantuan dengan Admin.',
+                          'Open a donation to message the provider, or start a support chat with Admin.'
+                        )}
+                </Text>
+                {searchQuery.trim() ? (
+                  <Pressable
+                    onPress={() => setSearchQuery('')}
+                    accessibilityRole="button"
+                    style={[styles.resetSearchBtn, { backgroundColor: theme.secondary }]}
+                  >
+                    <Text style={[styles.resetSearchText, { color: theme.primary }]}>
+                      {pick('Tampilkan semua', 'Show all')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </Card>
+          }
+          renderItem={({ item }) => {
+            const other = resolveOtherProfile(item, userId ?? '', role, profiles);
+            const unreadCount = unreadByThread.get(item.id)?.length ?? 0;
+            const title = profileDisplayName(other, threadFallbackName(item, role, lang));
+            const subtitle = threadContextLabel(item, role, lang);
+            const preview = previews[item.id];
+            const previewText = formatThreadPreview(preview, userId ?? '', lang);
+            return (
+              <ThreadRow
+                title={title}
+                subtitle={subtitle}
+                previewText={previewText}
+                hasPreview={!!preview}
+                timeLabel={formatters.time.format(new Date(preview?.created_at ?? item.last_message_at))}
+                avatarUrl={other?.avatar_url}
+                hasProfile={!!other}
+                fallbackIcon={item.kind === 'donation' ? 'basket-outline' : 'chatbubble-ellipses-outline'}
+                unreadCount={unreadCount}
+                onPress={() => {
+                  hapticSelection();
+                  selectThread(item.id);
+                }}
+              />
+            );
+          }}
+        />
+      </View>
     </SafeAreaView>
   );
 }
+
+function HeaderSearchToggle({ active, onPress }: { active: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  const { pick } = useLanguage();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => {
+        scale.set(reducedMotion ? 0.94 : withSpring(0.88, { damping: 14, stiffness: 360 }));
+      }}
+      onPressOut={() => {
+        scale.set(reducedMotion ? 1 : withSpring(1, { damping: 14, stiffness: 320 }));
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={active ? pick('Tutup pencarian', 'Close search') : pick('Cari percakapan', 'Search conversations')}
+    >
+      <Animated.View
+        style={[
+          styles.headerIconBtn,
+          {
+            backgroundColor: active ? theme.primary : theme.card,
+            borderColor: active ? theme.primary : theme.border,
+          },
+          animatedStyle,
+        ]}
+      >
+        <Ionicons
+          name={active ? 'close' : 'search-outline'}
+          size={19}
+          color={active ? theme.primaryForeground : theme.text}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+const ThreadRow = memo(function ThreadRow({
+  title,
+  subtitle,
+  previewText,
+  hasPreview,
+  timeLabel,
+  avatarUrl,
+  hasProfile,
+  fallbackIcon,
+  unreadCount,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  previewText: string;
+  hasPreview: boolean;
+  timeLabel: string;
+  avatarUrl?: string | null;
+  hasProfile: boolean;
+  fallbackIcon: keyof typeof Ionicons.glyphMap;
+  unreadCount: number;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const chevronX = useSharedValue(0);
+
+  const cardStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
+
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: chevronX.get() }],
+  }));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => {
+        if (reducedMotion) return;
+        scale.set(withSpring(0.975, { damping: 16, stiffness: 360 }));
+        chevronX.set(withSpring(3, { damping: 16, stiffness: 360 }));
+      }}
+      onPressOut={() => {
+        if (reducedMotion) return;
+        scale.set(withSpring(1, { damping: 14, stiffness: 280 }));
+        chevronX.set(withSpring(0, { damping: 14, stiffness: 280 }));
+      }}
+      accessibilityRole="button"
+    >
+      <Animated.View
+        style={[
+          styles.thread,
+          {
+            backgroundColor: theme.card,
+            borderColor: unreadCount > 0 ? theme.primary : theme.border,
+          },
+          cardStyle,
+        ]}
+      >
+        <View
+          style={[
+            styles.avatarHalo,
+            unreadCount > 0 ? { borderColor: theme.primary, borderWidth: 2, padding: 2 } : null,
+          ]}
+        >
+          <ChatAvatar
+            uri={avatarUrl}
+            label={title}
+            size={unreadCount > 0 ? 44 : 48}
+            hasProfile={hasProfile}
+            fallbackIcon={fallbackIcon}
+          />
+        </View>
+        <View style={styles.threadBody}>
+          <View style={styles.threadTopRow}>
+            <Text numberOfLines={1} style={[styles.threadTitle, { color: theme.text }]}>{title}</Text>
+            <Text style={[styles.threadTime, { color: unreadCount > 0 ? theme.primary : theme.textSecondary }]}>
+              {timeLabel}
+            </Text>
+          </View>
+          <View style={styles.threadPreviewRow}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.threadPreviewText,
+                {
+                  color: unreadCount > 0 ? theme.text : theme.textSecondary,
+                  fontFamily: unreadCount > 0 ? jakartaFont('semibold') : fontFamily,
+                  opacity: hasPreview ? 1 : 0.72,
+                },
+              ]}
+            >
+              {previewText}
+            </Text>
+            <View style={styles.threadRightMeta}>
+              {unreadCount > 0 ? (
+                <View style={[styles.unreadBadge, { backgroundColor: theme.primary }]}>
+                  <Text style={[styles.unreadBadgeText, { color: theme.primaryForeground }]}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </Text>
+                </View>
+              ) : (
+                <Animated.View style={chevronStyle}>
+                  <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+                </Animated.View>
+              )}
+            </View>
+          </View>
+          <View style={styles.threadBottomRow}>
+            <View style={[styles.kindPill, { backgroundColor: theme.muted }]}>
+              <Text numberOfLines={1} style={[styles.kindPillText, { color: theme.textSecondary }]}>
+                {subtitle}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+});
 
 const BOWL_PATH =
   'M2 21Q2 19 4 19H40Q42 19 42 21C41 30 35 37 26 38H18C9 37 3 30 2 21ZM20 16C11 17 6 12 5 4Q19 3 20 16ZM23 16Q24 1 40 1Q40 16 23 16Z';
@@ -738,6 +1450,7 @@ function TypingDot({ delay, color }: { delay: number; color: string }) {
 
 function TypingIndicator() {
   const theme = useTheme();
+  const { pick } = useLanguage();
   const reducedMotion = useReducedMotion();
   return (
     <Animated.View
@@ -750,7 +1463,9 @@ function TypingIndicator() {
         <TypingDot delay={130} color={theme.primary} />
         <TypingDot delay={260} color={theme.primary} />
       </View>
-      <Text style={[styles.typingText, { color: theme.secondaryForeground }]}>Sedang mengetik</Text>
+      <Text style={[styles.typingText, { color: theme.secondaryForeground }]}>
+        {pick('Sedang mengetik', 'Typing')}
+      </Text>
     </Animated.View>
   );
 }
@@ -765,6 +1480,7 @@ function AnimatedSendButton({
   disabled: boolean;
 }) {
   const theme = useTheme();
+  const { pick } = useLanguage();
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const wasDisabled = useRef(disabled);
@@ -801,7 +1517,7 @@ function AnimatedSendButton({
       onPressOut={handlePressOut}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel="Kirim pesan"
+      accessibilityLabel={pick('Kirim pesan', 'Send message')}
     >
       <Animated.View
         style={[
@@ -820,12 +1536,87 @@ function AnimatedSendButton({
   );
 }
 
-const MessageBubble = memo(function MessageBubble({ message, mine, sender, divider, dateLabel, animate }: {
-  message: Message; mine: boolean; sender: string; divider: boolean; dateLabel?: string; animate: boolean;
+function ChatAvatar({
+  uri,
+  label,
+  size,
+  hasProfile,
+  fallbackIcon = 'person-outline',
+}: {
+  uri?: string | null;
+  label: string;
+  size: number;
+  hasProfile: boolean;
+  fallbackIcon?: keyof typeof Ionicons.glyphMap;
 }) {
   const theme = useTheme();
+  const { pick } = useLanguage();
+  const radius = size / 2;
+  const fontSize = Math.max(11, Math.round(size * 0.4));
+
+  return (
+    <View
+      style={[
+        styles.avatarFrame,
+        {
+          width: size,
+          height: size,
+          borderRadius: radius,
+          backgroundColor: theme.secondary,
+        },
+      ]}
+    >
+      {uri ? (
+        <Image
+          source={uri}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          style={{ width: size, height: size, borderRadius: radius }}
+          accessibilityLabel={pick(`Foto profil ${label}`, `Profile photo of ${label}`)}
+        />
+      ) : hasProfile ? (
+        <Text style={[styles.avatarInitial, { color: theme.primary, fontSize }]}>
+          {profileInitial(label)}
+        </Text>
+      ) : (
+        <Ionicons name={fallbackIcon} size={Math.round(size * 0.45)} color={theme.primary} />
+      )}
+    </View>
+  );
+}
+
+const MessageBubble = memo(function MessageBubble({
+  message,
+  mine,
+  sender,
+  senderAvatarUrl,
+  showSenderMeta,
+  divider,
+  dateLabel,
+  timeLabel,
+  animate,
+  onLongPress,
+  onOpenImage,
+}: {
+  message: Message;
+  mine: boolean;
+  sender: string;
+  senderAvatarUrl: string | null;
+  showSenderMeta: boolean;
+  divider: boolean;
+  dateLabel?: string;
+  timeLabel: string;
+  animate: boolean;
+  onLongPress: (body: string) => void;
+  onOpenImage: (uri: string, caption?: string) => void;
+}) {
+  const theme = useTheme();
+  const { pick } = useLanguage();
   const reducedMotion = useReducedMotion();
   const isPending = message.id.startsWith('pending:');
+  const hasImage = !!message.image_url;
+  const captionText = hasImage && message.body.trim() === '📷' ? '' : message.body;
+  const isPhotoOnly = hasImage && !captionText;
   const shouldAnimate = animate && !reducedMotion;
 
   const enterOpacity = useSharedValue(shouldAnimate ? 0 : 1);
@@ -846,6 +1637,97 @@ const MessageBubble = memo(function MessageBubble({ message, mine, sender, divid
     transform: [{ translateY: enterY.get() }],
   }));
 
+  const copyPayload = captionText || message.image_url || message.body;
+
+  const bubbleContent = (
+    <Pressable
+      onPress={
+        hasImage && !isPending
+          ? () => onOpenImage(message.image_url!, captionText || sender)
+          : undefined
+      }
+      onLongPress={() => onLongPress(copyPayload)}
+      delayLongPress={320}
+      accessibilityHint={
+        hasImage
+          ? pick('Ketuk untuk memperbesar foto, tekan lama untuk membagikan', 'Tap to zoom photo, long press to share')
+          : pick('Tekan lama untuk menyalin atau membagikan pesan', 'Long press to copy or share message')
+      }
+      style={({ pressed }) => [mine ? styles.bubbleMinePress : styles.bubbleOtherPress, pressed ? { opacity: 0.9 } : null]}
+    >
+      <Animated.View
+        style={[
+          styles.bubble,
+          hasImage ? styles.bubbleWithImage : null,
+          isPhotoOnly ? styles.bubblePhotoOnly : null,
+          mine ? styles.bubbleMine : styles.bubbleOther,
+          isPhotoOnly
+            ? { backgroundColor: 'transparent', borderWidth: 0 }
+            : {
+                backgroundColor: mine ? theme.primary : theme.card,
+                borderColor: theme.border,
+                borderWidth: mine ? 0 : StyleSheet.hairlineWidth,
+              },
+          bubbleAnimatedStyle,
+        ]}
+      >
+        {!mine && showSenderMeta ? (
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.sender,
+              hasImage && !isPhotoOnly ? styles.senderWithImage : null,
+              isPhotoOnly ? styles.senderPhotoOnly : null,
+              { color: theme.primary },
+            ]}
+          >
+            {sender}
+          </Text>
+        ) : null}
+
+        {hasImage ? (
+          <View style={[styles.bubbleImageWrap, isPhotoOnly ? styles.bubbleImageFull : null]}>
+            <Image
+              source={message.image_url!}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              style={styles.bubbleImage}
+              accessibilityLabel={captionText || pick('Foto pesan', 'Chat photo')}
+            />
+            {isPending ? (
+              <View style={styles.bubbleImageOverlay}>
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              </View>
+            ) : null}
+            {!captionText ? (
+              <View style={styles.bubbleImageTimePill}>
+                <Text style={styles.bubbleImageTimeText}>
+                  {isPending ? '…' : timeLabel}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {captionText ? (
+          <View style={[styles.bubbleContentRow, hasImage ? styles.bubbleCaptionRow : null]}>
+            <Text selectable style={[styles.bubbleBody, { color: mine ? theme.primaryForeground : theme.text }]}>
+              {captionText}
+            </Text>
+            <Text
+              style={[
+                styles.bubbleTime,
+                { color: mine ? theme.primaryForeground : theme.textSecondary, opacity: mine ? 0.78 : 0.8 },
+              ]}
+            >
+              {isPending ? '…' : timeLabel}
+            </Text>
+          </View>
+        ) : null}
+      </Animated.View>
+    </Pressable>
+  );
+
   return (
     <View>
       {dateLabel ? (
@@ -860,40 +1742,21 @@ const MessageBubble = memo(function MessageBubble({ message, mine, sender, divid
           accessibilityRole="header"
           style={[styles.unreadDivider, { color: theme.textSecondary, backgroundColor: theme.secondary }]}
         >
-          Pesan baru
+          {pick('Pesan baru', 'New messages')}
         </Text>
       ) : null}
-      <Animated.View
-        style={[
-          styles.bubble,
-          mine ? styles.bubbleMine : styles.bubbleOther,
-          {
-            backgroundColor: mine ? theme.primary : theme.card,
-            borderColor: theme.border,
-            borderWidth: mine ? 0 : StyleSheet.hairlineWidth,
-          },
-          bubbleAnimatedStyle,
-        ]}
-      >
-        {!mine ? (
-          <Text style={[styles.sender, { color: theme.textSecondary }]}>
-            {sender}
-          </Text>
-        ) : null}
-        <View style={styles.bubbleContentRow}>
-          <Text selectable style={[styles.bubbleBody, { color: mine ? theme.primaryForeground : theme.text }]}>
-            {message.body}
-          </Text>
-          <Text
-            style={[
-              styles.bubbleTime,
-              { color: mine ? theme.primaryForeground : theme.textSecondary, opacity: mine ? 0.78 : 0.8 },
-            ]}
-          >
-            {isPending ? '…' : formatClock(message.created_at)}
-          </Text>
+      {mine ? (
+        bubbleContent
+      ) : (
+        <View style={styles.otherMessageRow}>
+          {showSenderMeta ? (
+            <ChatAvatar uri={senderAvatarUrl} label={sender} size={28} hasProfile />
+          ) : (
+            <View style={styles.bubbleAvatarSpacer} />
+          )}
+          <View style={styles.otherBubbleWrap}>{bubbleContent}</View>
         </View>
-      </Animated.View>
+      )}
     </View>
   );
 });
@@ -901,10 +1764,55 @@ const MessageBubble = memo(function MessageBubble({ message, mine, sender, divid
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
-  header: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', padding: 20, gap: Spacing.two },
+  header: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12, gap: 6 },
+  headerTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   title: { fontFamily: jakartaFont('extrabold'), fontSize: 28, lineHeight: 36, letterSpacing: -0.9 },
   description: { fontFamily, fontSize: 15, lineHeight: 22 },
-  list: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', padding: 20, paddingTop: 0, gap: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 13,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1.25,
+  },
+  searchInput: { flex: 1, fontFamily, fontSize: 14.5, paddingVertical: 0 },
+  cancelSearchBtn: { paddingVertical: 8, paddingHorizontal: 4 },
+  cancelSearchText: { fontFamily: jakartaFont('bold'), fontSize: 14 },
+  inboxListStage: { flex: 1, position: 'relative' },
+  pullHintFloating: {
+    position: 'absolute',
+    top: 2,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    alignItems: 'center',
+  },
+  pullHintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
+    boxShadow: '0 4px 12px rgba(18, 52, 114, 0.12)',
+  },
+  pullHintText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  resetSearchBtn: { marginTop: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  resetSearchText: { fontFamily: jakartaFont('bold'), fontSize: 13 },
+  list: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', padding: 20, paddingTop: 4, gap: 12 },
   thread: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -914,14 +1822,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
   },
-  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  threadBody: { flex: 1, gap: 6 },
+  avatarHalo: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  threadRightMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  avatarFrame: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarInitial: { fontFamily: jakartaFont('extrabold') },
+  otherMessageRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, maxWidth: '88%', alignSelf: 'flex-start' },
+  otherBubbleWrap: { flexShrink: 1 },
+  bubbleAvatarSpacer: { width: 28 },
+  threadBody: { flex: 1, gap: 4 },
   threadTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  threadBottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  threadPreviewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  threadPreviewText: { flex: 1, fontSize: 13.5, lineHeight: 19 },
+  threadBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
   threadTitle: { flex: 1, fontFamily: jakartaFont('bold'), fontSize: 15.5, letterSpacing: -0.2 },
   threadTime: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
-  kindPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, maxWidth: '80%' },
-  kindPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
+  kindPill: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999, maxWidth: '88%' },
+  kindPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11 },
   unreadBadge: { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   unreadBadgeText: { fontFamily: jakartaFont('extrabold'), fontSize: 11.5 },
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
@@ -930,7 +1846,6 @@ const styles = StyleSheet.create({
   empty: { fontFamily, fontSize: 13.5, lineHeight: 20, textAlign: 'center', maxWidth: 280 },
   chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth },
   back: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  chatHeaderAvatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   chatHeaderText: { flex: 1, gap: 1 },
   chatTitle: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.2 },
   chatMeta: { fontFamily, fontSize: 12 },
@@ -950,15 +1865,82 @@ const styles = StyleSheet.create({
   typingText: { fontFamily: jakartaFont('semibold'), fontSize: 12 },
   messagesStage: { flex: 1, position: 'relative' },
   messages: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', padding: 20, gap: Spacing.two, flexGrow: 1 },
+  messagesInverted: { justifyContent: 'flex-end' },
+  bubbleMinePress: { alignSelf: 'flex-end', maxWidth: '80%' },
+  bubbleOtherPress: { alignSelf: 'flex-start', maxWidth: '100%' },
   bubble: {
-    maxWidth: '80%',
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 22,
     gap: 2,
   },
+  bubbleWithImage: {
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    borderRadius: 18,
+    overflow: 'hidden',
+    gap: 0,
+  },
+  bubblePhotoOnly: {
+    overflow: 'visible',
+    borderRadius: 18,
+    gap: 4,
+  },
+  bubbleImageWrap: {
+    position: 'relative',
+    width: 236,
+    height: 178,
+    overflow: 'hidden',
+  },
+  bubbleImageFull: {
+    borderRadius: 18,
+    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.12)',
+  },
+  bubbleImage: {
+    width: '100%',
+    height: '100%',
+  },
+  bubbleImageOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: 'rgba(8, 18, 36, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bubbleImageTimePill: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(8, 18, 36, 0.58)',
+  },
+  bubbleImageTimeText: {
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 10.5,
+    color: '#FFFFFF',
+  },
+  bubbleCaptionRow: {
+    paddingHorizontal: 12,
+    paddingTop: 7,
+    paddingBottom: 8,
+    maxWidth: 236,
+  },
+  senderWithImage: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  senderPhotoOnly: {
+    paddingHorizontal: 4,
+    marginBottom: 0,
+  },
   bubbleMine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
-  bubbleOther: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
+  bubbleOther: { alignSelf: 'flex-start', maxWidth: '100%', borderBottomLeftRadius: 6 },
   bubbleContentRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -973,7 +1955,53 @@ const styles = StyleSheet.create({
   dateSeparatorWrap: { alignItems: 'center', marginVertical: 8 },
   dateSeparatorPill: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
   dateSeparatorText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
+  photoPreviewBar: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 10,
+  },
+  photoPreviewInner: {
+    alignSelf: 'center',
+    maxWidth: MaxContentWidth,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  photoPreviewThumb: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  photoPreviewTitle: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
+  photoPreviewSub: { fontFamily, fontSize: 12 },
+  photoRemoveBtn: { padding: 4 },
+  attachTray: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 10,
+  },
+  attachTrayInner: {
+    alignSelf: 'center',
+    maxWidth: MaxContentWidth,
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  attachOption: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+  },
+  attachOptionText: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
   emojiTray: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
+  composerIconBtn: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
   emojiButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 24 },
   bubbleTime: { fontFamily, fontSize: 11, lineHeight: 16, marginBottom: 1 },

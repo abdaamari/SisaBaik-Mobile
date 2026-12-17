@@ -3,14 +3,29 @@ import { Platform } from 'react-native';
 import { supabase } from './supabase';
 
 export const IMAGE_BUCKET = 'donation-images';
-export async function pickImage(source: 'library' | 'camera' = 'library') {
+
+export type PickedImage = {
+  uri: string;
+  bytes: ArrayBuffer;
+  contentType: string;
+};
+
+export async function pickImage(
+  source: 'library' | 'camera' = 'library',
+  config?: { allowsEditing?: boolean }
+): Promise<PickedImage | null> {
   if (source === 'camera' && Platform.OS !== 'web') {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) throw new Error(permission.canAskAgain
       ? 'Izinkan akses kamera untuk mengambil foto.'
       : 'Aktifkan izin kamera untuk SisaBaik di Pengaturan perangkat.');
   }
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, quality: 0.8, base64: true };
+  const options: ImagePicker.ImagePickerOptions = {
+    mediaTypes: ['images'],
+    allowsEditing: config?.allowsEditing ?? true,
+    quality: 0.8,
+    base64: true,
+  };
   const result = await (source === 'camera'
     ? ImagePicker.launchCameraAsync(options)
     : ImagePicker.launchImageLibraryAsync(options));
@@ -21,7 +36,8 @@ export async function pickImage(source: 'library' | 'camera' = 'library') {
   if (bytes.byteLength > 5 * 1024 * 1024) throw new Error('Ukuran foto maksimal 5 MB.');
   return { uri: asset.uri, bytes: bytes.buffer, contentType: 'image/jpeg' };
 }
-export async function uploadImage(image: NonNullable<Awaited<ReturnType<typeof pickImage>>>, folder: string) {
+
+export async function uploadImage(image: PickedImage, folder: string) {
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
   const { error } = await supabase.storage.from(IMAGE_BUCKET).upload(path, image.bytes, { contentType: image.contentType, upsert: false });
   if (error) throw new Error(error.message);

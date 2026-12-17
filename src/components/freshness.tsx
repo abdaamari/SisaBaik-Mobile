@@ -5,21 +5,28 @@ import { jakartaFont } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { freshness } from '@/lib/feature-rules';
+import { freshnessText, useLanguage } from '@/lib/i18n';
 
 export function Freshness({ expiry }: { expiry: string }) {
   const theme = useTheme();
-  const value = freshness(expiry, useNow());
+  const { lang, pick } = useLanguage();
+  const now = useNow();
+  const value = freshness(expiry, now);
+  const timeText = freshnessText(expiry, lang, now);
 
   const isSoon = !value.urgent && value.ratio > 0 && value.ratio <= 0.45;
   const ink = value.urgent ? theme.urgentInk : isSoon ? theme.soonInk : theme.freshInk;
   const barColor = value.urgent ? theme.urgent : isSoon ? theme.soon : theme.fresh;
   const trackColor = value.urgent ? theme.urgentSoft : isSoon ? theme.soonSoft : theme.freshSoft;
   const label = value.remaining
-    ? `${value.label} tersisa${value.urgent ? ' · Mendesak' : ''}`
-    : value.label;
+    ? pick(
+        `${timeText} tersisa${value.urgent ? ' · Mendesak' : ''}`,
+        `${timeText} left${value.urgent ? ' · Urgent' : ''}`
+      )
+    : timeText;
 
   return (
-    <View accessibilityLabel={`Batas kelayakan: ${label}`} style={styles.root}>
+    <View accessibilityLabel={pick(`Batas kelayakan: ${label}`, `Best before: ${label}`)} style={styles.root}>
       <View style={styles.row}>
         <Ionicons
           name={value.urgent ? 'alert-circle' : 'time-outline'}

@@ -21,6 +21,7 @@ import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { searchFilter } from '@/lib/feature-rules';
+import { useLanguage } from '@/lib/i18n';
 import { pickImage, uploadImage } from '@/lib/images';
 import { supabase } from '@/lib/supabase';
 
@@ -36,6 +37,7 @@ type Reward = {
 
 export default function AdminRewards() {
   const theme = useTheme();
+  const { locale, pick } = useLanguage();
   const { session } = useAuth();
   const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -103,7 +105,13 @@ export default function AdminRewards() {
     const points = Number(pointsCost);
     const qty = Number(stock);
     if (name.trim().length < 2 || !Number.isInteger(points) || points <= 0 || !Number.isInteger(qty) || qty < 0) {
-      Alert.alert('Data belum valid', 'Nama minimal 2 karakter, biaya poin > 0, stok >= 0.');
+      Alert.alert(
+        pick('Data belum valid', 'Invalid input'),
+        pick(
+          'Nama minimal 2 karakter, biaya poin > 0, stok >= 0.',
+          'Name must be at least 2 characters, points cost > 0, and stock >= 0.'
+        )
+      );
       return;
     }
     setBusyId(editing?.id ?? 'new');
@@ -136,7 +144,10 @@ export default function AdminRewards() {
       await load();
     } catch (error) {
       if (uploadedPath) await supabase.storage.from('donation-images').remove([uploadedPath]);
-      Alert.alert('Gagal menyimpan hadiah', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal menyimpan hadiah', 'Failed to save reward'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusyId(null);
     }
@@ -154,7 +165,10 @@ export default function AdminRewards() {
       if (error) throw error;
       await load();
     } catch (error) {
-      Alert.alert('Gagal memperbarui hadiah', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal memperbarui hadiah', 'Failed to update reward'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusyId(null);
     }
@@ -175,7 +189,10 @@ export default function AdminRewards() {
         if (imageError) console.warn('Gagal menghapus foto hadiah:', imageError.message);
       }
     } catch (error) {
-      Alert.alert('Gagal menghapus hadiah', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal menghapus hadiah', 'Failed to delete reward'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusyId(null);
     }
@@ -209,7 +226,7 @@ export default function AdminRewards() {
             { color: formOpen ? theme.text : theme.primaryForeground },
           ]}
         >
-          {formOpen ? 'Kembali ke daftar hadiah' : 'Tambah hadiah'}
+          {formOpen ? pick('Kembali ke daftar hadiah', 'Back to rewards list') : pick('Tambah hadiah', 'Add reward')}
         </Text>
       </Pressable>
 
@@ -230,7 +247,10 @@ export default function AdminRewards() {
                     setReplacingImage(true);
                   }
                 } catch (cause) {
-                  Alert.alert('Foto tidak valid', cause instanceof Error ? cause.message : 'Coba lagi.');
+                  Alert.alert(
+                    pick('Foto tidak valid', 'Invalid photo'),
+                    cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
+                  );
                 }
               }}
               style={({ pressed }) => [
@@ -240,7 +260,7 @@ export default function AdminRewards() {
             >
               <Ionicons name="image-outline" size={16} color={theme.primary} />
               <Text style={[styles.photoBtnText, { color: theme.primary }]}>
-                {image ? 'Ganti foto' : 'Tambah foto'}
+                {image ? pick('Ganti foto', 'Change photo') : pick('Tambah foto', 'Add photo')}
               </Text>
             </Pressable>
 
@@ -258,43 +278,45 @@ export default function AdminRewards() {
                 ]}
               >
                 <Ionicons name="trash-outline" size={16} color={theme.urgentInk} />
-                <Text style={[styles.photoBtnText, { color: theme.urgentInk }]}>Hapus foto</Text>
+                <Text style={[styles.photoBtnText, { color: theme.urgentInk }]}>
+                  {pick('Hapus foto', 'Remove photo')}
+                </Text>
               </Pressable>
             ) : null}
           </View>
 
           <TextField
-            label="Nama hadiah"
+            label={pick('Nama hadiah', 'Reward name')}
             value={name}
             onChangeText={setName}
-            accessibilityLabel="Nama hadiah"
-            placeholder="Contoh: Voucher makan"
+            accessibilityLabel={pick('Nama hadiah', 'Reward name')}
+            placeholder={pick('Contoh: Voucher makan', 'e.g., Meal voucher')}
           />
           <TextField
-            label="Deskripsi (opsional)"
+            label={pick('Deskripsi (opsional)', 'Description (optional)')}
             value={description}
             onChangeText={setDescription}
-            accessibilityLabel="Deskripsi"
-            placeholder="Keterangan singkat"
+            accessibilityLabel={pick('Deskripsi', 'Description')}
+            placeholder={pick('Keterangan singkat', 'Short description')}
             multiline
           />
           <View style={styles.row}>
             <View style={styles.grow}>
               <TextField
-                label="Biaya poin"
+                label={pick('Biaya poin', 'Points cost')}
                 value={pointsCost}
                 onChangeText={setPointsCost}
-                accessibilityLabel="Biaya poin"
+                accessibilityLabel={pick('Biaya poin', 'Points cost')}
                 keyboardType="number-pad"
                 placeholder="100"
               />
             </View>
             <View style={styles.grow}>
               <TextField
-                label="Stok"
+                label={pick('Stok', 'Stock')}
                 value={stock}
                 onChangeText={setStock}
-                accessibilityLabel="Stok"
+                accessibilityLabel={pick('Stok', 'Stock')}
                 keyboardType="number-pad"
                 placeholder="0"
               />
@@ -316,7 +338,7 @@ export default function AdminRewards() {
               <>
                 <Ionicons name="checkmark-circle-outline" size={19} color={theme.primaryForeground} />
                 <Text style={[styles.primaryBtnText, { color: theme.primaryForeground }]}>
-                  {editing ? 'Simpan perubahan' : 'Simpan hadiah'}
+                  {editing ? pick('Simpan perubahan', 'Save changes') : pick('Simpan hadiah', 'Save reward')}
                 </Text>
               </>
             )}
@@ -325,10 +347,10 @@ export default function AdminRewards() {
       ) : (
         <>
           <SearchField
-            label="Cari hadiah"
+            label={pick('Cari hadiah', 'Search rewards')}
             value={search}
             onSearch={value => { setSearch(value); setPage(1); }}
-            placeholder="Cari nama atau deskripsi hadiah..."
+            placeholder={pick('Cari nama atau deskripsi hadiah...', 'Search reward name or description...')}
           />
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
@@ -355,7 +377,11 @@ export default function AdminRewards() {
                       { color: selected ? theme.primaryForeground : theme.text },
                     ]}
                   >
-                    {value === 'all' ? 'Semua' : value === 'active' ? 'Aktif' : 'Nonaktif'}
+                    {value === 'all'
+                      ? pick('Semua', 'All')
+                      : value === 'active'
+                        ? pick('Aktif', 'Active')
+                        : pick('Nonaktif', 'Inactive')}
                   </Text>
                 </Pressable>
               );
@@ -364,7 +390,10 @@ export default function AdminRewards() {
 
           {!pending && !error && data.total > 0 ? (
             <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-              Menampilkan {data.rows.length} dari {data.total} hadiah
+              {pick(
+                `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} hadiah`,
+                `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} rewards`
+              )}
             </Text>
           ) : null}
 
@@ -378,9 +407,14 @@ export default function AdminRewards() {
                 <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
                   <Ionicons name="gift-outline" size={26} color={theme.primary} />
                 </View>
-                <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada hadiah</Text>
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                  {pick('Belum ada hadiah', 'No rewards yet')}
+                </Text>
                 <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-                  Tambahkan hadiah pertama ke katalog dengan tombol di atas.
+                  {pick(
+                    'Tambahkan hadiah pertama ke katalog dengan tombol di atas.',
+                    'Add your first reward to the catalog using the button above.'
+                  )}
                 </Text>
               </View>
             </Card>
@@ -392,11 +426,23 @@ export default function AdminRewards() {
 
   return (
     <Screen
-      title={formOpen ? (editing ? 'Ubah hadiah' : 'Tambah hadiah') : 'Kelola hadiah'}
+      title={
+        formOpen
+          ? editing
+            ? pick('Ubah hadiah', 'Edit reward')
+            : pick('Tambah hadiah', 'Add reward')
+          : pick('Kelola hadiah', 'Manage rewards')
+      }
       description={
         formOpen
-          ? 'Lengkapi detail hadiah yang dapat ditukarkan dengan poin.'
-          : 'Tambah, ubah, atau nonaktifkan hadiah katalog.'
+          ? pick(
+              'Lengkapi detail hadiah yang dapat ditukarkan dengan poin.',
+              'Complete the details for a reward redeemable with points.'
+            )
+          : pick(
+              'Tambah, ubah, atau nonaktifkan hadiah katalog.',
+              'Add, edit, or deactivate catalog rewards.'
+            )
       }
       refreshControl={
         formOpen
@@ -456,17 +502,17 @@ export default function AdminRewards() {
                                 { color: reward.is_active ? theme.freshInk : theme.urgentInk },
                               ]}
                             >
-                              {reward.is_active ? 'Aktif' : 'Nonaktif'}
+                              {reward.is_active ? pick('Aktif', 'Active') : pick('Nonaktif', 'Inactive')}
                             </Text>
                           </View>
                           <View style={[styles.infoPill, { backgroundColor: theme.secondary }]}>
                             <Text style={[styles.infoPillText, { color: theme.secondaryForeground }]}>
-                              {reward.points_cost} poin
+                              {reward.points_cost.toLocaleString(locale)} {pick('poin', 'points')}
                             </Text>
                           </View>
                           <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
                             <Text style={[styles.infoPillText, { color: theme.text }]}>
-                              Stok {reward.stock}
+                              {pick('Stok', 'Stock')} {reward.stock.toLocaleString(locale)}
                             </Text>
                           </View>
                         </View>
@@ -484,7 +530,7 @@ export default function AdminRewards() {
                         ]}
                       >
                         <Ionicons name="create-outline" size={15} color={theme.text} />
-                        <Text style={[styles.smallBtnText, { color: theme.text }]}>Ubah</Text>
+                        <Text style={[styles.smallBtnText, { color: theme.text }]}>{pick('Ubah', 'Edit')}</Text>
                       </Pressable>
 
                       <Pressable
@@ -502,7 +548,7 @@ export default function AdminRewards() {
                           color={theme.primary}
                         />
                         <Text style={[styles.smallBtnText, { color: theme.primary }]}>
-                          {reward.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                          {reward.is_active ? pick('Nonaktifkan', 'Deactivate') : pick('Aktifkan', 'Activate')}
                         </Text>
                       </Pressable>
 
@@ -516,7 +562,7 @@ export default function AdminRewards() {
                         ]}
                       >
                         <Ionicons name="trash-outline" size={15} color={theme.urgentInk} />
-                        <Text style={[styles.smallBtnText, { color: theme.urgentInk }]}>Hapus</Text>
+                        <Text style={[styles.smallBtnText, { color: theme.urgentInk }]}>{pick('Hapus', 'Delete')}</Text>
                       </Pressable>
                     </View>
                   </Card>
@@ -531,13 +577,23 @@ export default function AdminRewards() {
         visible={deleteTarget !== null}
         tone="danger"
         icon="trash-outline"
-        title="Hapus hadiah ini?"
-        subtitle={deleteTarget ? `${deleteTarget.name} · ${deleteTarget.points_cost} poin` : undefined}
+        title={pick('Hapus hadiah ini?', 'Delete this reward?')}
+        subtitle={
+          deleteTarget
+            ? `${deleteTarget.name} · ${deleteTarget.points_cost.toLocaleString(locale)} ${pick('poin', 'points')}`
+            : undefined
+        }
         bullets={[
-          { icon: 'alert-circle-outline', text: 'Hadiah akan dihapus permanen dari katalog SisaBaik.' },
+          {
+            icon: 'alert-circle-outline',
+            text: pick(
+              'Hadiah akan dihapus permanen dari katalog SisaBaik.',
+              'This reward will be permanently deleted from the SisaBaik catalog.'
+            ),
+          },
         ]}
-        confirmLabel="Ya, hapus hadiah"
-        cancelLabel="Batal"
+        confirmLabel={pick('Ya, hapus hadiah', 'Yes, delete reward')}
+        cancelLabel={pick('Batal', 'Cancel')}
         loading={busyId !== null}
         onConfirm={() => {
           if (deleteTarget) void performDelete(deleteTarget);

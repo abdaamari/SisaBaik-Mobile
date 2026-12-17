@@ -10,8 +10,9 @@ import { Card, ListSkeleton, Screen } from '@/components/screen';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
-import { STATUS_LABEL, type DonationStatus } from '@/lib/donations';
+import type { DonationStatus } from '@/lib/donations';
 import { searchFilter } from '@/lib/feature-rules';
+import { categoryLabel, statusLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type Row = {
@@ -26,16 +27,14 @@ type Row = {
   profiles: { organization_name: string } | null;
 };
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatDateTime(value: string) {
-  return dateTimeFormat.format(new Date(value));
+function formatDateTime(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value));
 }
 
 const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
@@ -52,6 +51,7 @@ export default function AdminDonations() {
 
 function DonationsList({ status }: { status?: string }) {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<DonationStatus | 'all'>(
     ['available', 'claimed', 'delivered', 'cancelled'].includes(status ?? '') ? (status as DonationStatus) : 'all'
@@ -90,10 +90,10 @@ function DonationsList({ status }: { status?: string }) {
   const header = (
     <>
       <SearchField
-        label="Cari donasi"
+        label={pick('Cari donasi', 'Search donations')}
         value={search}
         onSearch={value => { setSearch(value); setPage(1); }}
-        placeholder="Cari makanan atau penyedia..."
+        placeholder={pick('Cari makanan atau penyedia...', 'Search food or provider...')}
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statusRow}>
@@ -129,7 +129,7 @@ function DonationsList({ status }: { status?: string }) {
                   { color: selected ? theme.primaryForeground : theme.text },
                 ]}
               >
-                {item === 'all' ? 'Semua' : STATUS_LABEL[item]}
+                {item === 'all' ? pick('Semua', 'All') : statusLabel(item, lang)}
               </Text>
             </Pressable>
           );
@@ -138,7 +138,10 @@ function DonationsList({ status }: { status?: string }) {
 
       {!pending && !loadError && data.total > 0 ? (
         <Text style={[styles.resultMeta, { color: theme.textSecondary }]}>
-          Menampilkan {data.rows.length} dari {data.total} donasi
+          {pick(
+            `Menampilkan ${data.rows.length.toLocaleString(locale)} dari ${data.total.toLocaleString(locale)} donasi`,
+            `Showing ${data.rows.length.toLocaleString(locale)} of ${data.total.toLocaleString(locale)} donations`
+          )}
         </Text>
       ) : null}
 
@@ -147,7 +150,10 @@ function DonationsList({ status }: { status?: string }) {
       ) : loadError ? (
         <Card>
           <Text style={[styles.meta, { color: theme.textSecondary }]}>
-            Donasi gagal dimuat. Tarik layar untuk mencoba lagi.
+            {pick(
+              'Donasi gagal dimuat. Tarik layar untuk mencoba lagi.',
+              'Failed to load donations. Pull down to try again.'
+            )}
           </Text>
         </Card>
       ) : data.total === 0 ? (
@@ -156,9 +162,14 @@ function DonationsList({ status }: { status?: string }) {
             <View style={[styles.emptyIconWrap, { backgroundColor: theme.secondary }]}>
               <Ionicons name="basket-outline" size={26} color={theme.primary} />
             </View>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Belum ada donasi</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              {pick('Belum ada donasi', 'No donations yet')}
+            </Text>
             <Text style={[styles.emptyBody, { color: theme.textSecondary }]}>
-              Tidak ada donasi yang cocok dengan filter atau pencarian saat ini.
+              {pick(
+                'Tidak ada donasi yang cocok dengan filter atau pencarian saat ini.',
+                'No donations match your current filter or search.'
+              )}
             </Text>
           </View>
         </Card>
@@ -169,8 +180,11 @@ function DonationsList({ status }: { status?: string }) {
   return (
     <Screen
       back
-      title="Donasi"
-      description="Pantau semua donasi yang masuk ke platform SisaBaik."
+      title={pick('Donasi', 'Donations')}
+      description={pick(
+        'Pantau semua donasi yang masuk ke platform SisaBaik.',
+        'Monitor all donations submitted to SisaBaik.'
+      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
       list={{
         data: pending || loadError ? [] : data.rows,
@@ -183,7 +197,7 @@ function DonationsList({ status }: { status?: string }) {
                 {row.image_url ? (
                   <Pressable
                     accessibilityRole="link"
-                    accessibilityLabel={`Buka foto ${row.food_name}`}
+                    accessibilityLabel={pick(`Buka foto ${row.food_name}`, `Open photo of ${row.food_name}`)}
                     onPress={() => Linking.openURL(row.image_url!)}
                   >
                     <Image source={row.image_url} cachePolicy="memory-disk" contentFit="cover" style={styles.thumb} />
@@ -201,22 +215,24 @@ function DonationsList({ status }: { status?: string }) {
                   <View style={styles.providerRow}>
                     <Ionicons name="storefront-outline" size={13.5} color={theme.primary} />
                     <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {row.profiles?.organization_name ?? 'Penyedia'}
+                      {row.profiles?.organization_name ?? pick('Penyedia', 'Provider')}
                     </Text>
                   </View>
                   <View style={styles.pillsRow}>
                     <View style={[styles.statusPill, { backgroundColor: theme[tone.bg] }]}>
                       <View style={[styles.statusDot, { backgroundColor: theme[tone.dot] }]} />
                       <Text style={[styles.statusText, { color: theme[tone.ink] }]}>
-                        {STATUS_LABEL[row.status]}
+                        {statusLabel(row.status, lang)}
                       </Text>
                     </View>
                     <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
-                      <Text style={[styles.infoPillText, { color: theme.textSecondary }]}>{row.category}</Text>
+                      <Text style={[styles.infoPillText, { color: theme.textSecondary }]}>
+                        {categoryLabel(row.category, lang)}
+                      </Text>
                     </View>
                     <View style={[styles.infoPill, { backgroundColor: theme.muted }]}>
                       <Text style={[styles.infoPillText, { color: theme.text }]}>
-                        {row.quantity} {row.unit}
+                        {row.quantity.toLocaleString(locale)} {unitLabel(row.unit, lang)}
                       </Text>
                     </View>
                   </View>
@@ -227,7 +243,7 @@ function DonationsList({ status }: { status?: string }) {
                 <View style={styles.timeRow}>
                   <Ionicons name="time-outline" size={13.5} color={theme.textSecondary} />
                   <Text style={[styles.timeText, { color: theme.textSecondary }]}>
-                    {formatDateTime(row.created_at)}
+                    {formatDateTime(row.created_at, locale)}
                   </Text>
                 </View>
                 {row.image_url ? (
@@ -236,7 +252,9 @@ function DonationsList({ status }: { status?: string }) {
                     onPress={() => Linking.openURL(row.image_url!)}
                     style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
                   >
-                    <Text style={[styles.photoLink, { color: theme.primary }]}>Lihat foto</Text>
+                    <Text style={[styles.photoLink, { color: theme.primary }]}>
+                      {pick('Lihat foto', 'View photo')}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>

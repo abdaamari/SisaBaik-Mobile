@@ -13,31 +13,46 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountHeader, accountStyles } from '@/components/account-header';
+import { AppBackground } from '@/components/app-background';
 import { PrimaryButton, TextField } from '@/components/form';
 import { GoogleSignIn } from '@/components/google-sign-in';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
+import { useLanguage, type Language } from '@/lib/i18n';
 
-function loginErrorMessage(error: unknown) {
+function loginErrorMessage(error: unknown, lang: Language) {
   const { message, code } = error as { message?: string; code?: string };
 
   if (code === 'invalid_credentials' || message === 'Invalid login credentials') {
-    return 'Email atau password salah. Periksa lagi lalu coba masuk.';
+    return lang === 'en'
+      ? 'Incorrect email or password. Please check and try again.'
+      : 'Email atau password salah. Periksa lagi lalu coba masuk.';
   }
   if (code === 'email_not_confirmed') {
-    return 'Email belum diverifikasi. Buka kotak masuk atau folder spam, lalu klik tautan verifikasi.';
+    return lang === 'en'
+      ? 'Email not verified yet. Check your inbox or spam folder and click the verification link.'
+      : 'Email belum diverifikasi. Buka kotak masuk atau folder spam, lalu klik tautan verifikasi.';
   }
   if (message?.includes('Network request failed')) {
-    return 'Tidak bisa menghubungi server. Periksa koneksi internet.';
+    return lang === 'en'
+      ? 'Unable to reach the server. Check your internet connection.'
+      : 'Tidak bisa menghubungi server. Periksa koneksi internet.';
   }
-  return message ? `Gagal masuk: ${message}` : 'Terjadi kesalahan. Coba lagi.';
+  return message
+    ? lang === 'en'
+      ? `Sign-in failed: ${message}`
+      : `Gagal masuk: ${message}`
+    : lang === 'en'
+      ? 'Something went wrong. Please try again.'
+      : 'Terjadi kesalahan. Coba lagi.';
 }
 
 export default function Login() {
   const theme = useTheme();
   const router = useRouter();
   const { status, profile, signIn } = useAuth();
+  const { lang, pick } = useLanguage();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,7 +73,7 @@ export default function Login() {
       const role = await signIn(email, password);
       router.replace(ROLE_HOME[role]);
     } catch (nextError) {
-      setError(loginErrorMessage(nextError));
+      setError(loginErrorMessage(nextError, lang));
     } finally {
       setSubmitting(false);
     }
@@ -66,6 +81,7 @@ export default function Login() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
+      <AppBackground />
       <KeyboardAvoidingView
         style={styles.safe}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -78,10 +94,13 @@ export default function Login() {
 
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[accountStyles.title, { color: theme.text }]}>
-              Selamat datang kembali
+              {pick('Selamat datang kembali', 'Welcome back')}
             </Text>
             <Text style={[styles.description, { color: theme.textSecondary }]}>
-              Masuk untuk melanjutkan donasi dan penyaluran makanan bersama SisaBaik.
+              {pick(
+                'Masuk untuk melanjutkan donasi dan penyaluran makanan bersama SisaBaik.',
+                'Sign in to continue sharing and distributing food with SisaBaik.'
+              )}
             </Text>
           </View>
 
@@ -93,7 +112,7 @@ export default function Login() {
                 label="Email"
                 value={email}
                 onChangeText={setEmail}
-                placeholder="nama@contoh.com"
+                placeholder={pick('nama@contoh.com', 'name@example.com')}
                 autoCapitalize="none"
                 autoComplete="email"
                 autoCorrect={false}
@@ -104,7 +123,7 @@ export default function Login() {
                 label="Password"
                 value={password}
                 onChangeText={setPassword}
-                placeholder="Masukkan password"
+                placeholder={pick('Masukkan password', 'Enter your password')}
                 autoCapitalize="none"
                 autoComplete="current-password"
                 secureTextEntry
@@ -113,7 +132,9 @@ export default function Login() {
                 onSubmitEditing={() => { if (!disabled) void handleSubmit(); }}
               />
               <Pressable onPress={() => router.push('/forgot-password')} accessibilityRole="link" style={styles.linkRow}>
-                <Text style={[styles.link, { color: theme.primary }]}>Lupa password?</Text>
+                <Text style={[styles.link, { color: theme.primary }]}>
+                  {pick('Lupa password?', 'Forgot password?')}
+                </Text>
               </Pressable>
             </View>
 
@@ -126,17 +147,17 @@ export default function Login() {
               </View>
             ) : null}
 
-            <PrimaryButton label="Masuk" onPress={handleSubmit} disabled={disabled} loading={submitting} />
+            <PrimaryButton label={pick('Masuk', 'Sign In')} onPress={handleSubmit} disabled={disabled} loading={submitting} />
           </View>
 
           <Text style={[styles.footer, { color: theme.textSecondary }]}>
-            Belum punya akun?{' '}
+            {pick('Belum punya akun?', "Don't have an account?")}{' '}
             <Text
               accessibilityRole="link"
               onPress={() => router.push('/register')}
               style={[styles.link, { color: theme.primary }]}
             >
-              Daftar gratis
+              {pick('Daftar gratis', 'Sign up free')}
             </Text>
           </Text>
         </ScrollView>

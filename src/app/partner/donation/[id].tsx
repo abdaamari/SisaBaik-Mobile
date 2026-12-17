@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton as Button } from '@/components/form';
 import { Freshness } from '@/components/freshness';
+import { PhotoLightbox } from '@/components/photo-lightbox';
 import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
@@ -24,8 +25,9 @@ import { useLoad } from '@/hooks/use-load';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { STATUS_LABEL, type DonationStatus } from '@/lib/donations';
+import { type DonationStatus } from '@/lib/donations';
 import { canClaimDonation } from '@/lib/feature-rules';
+import { categoryLabel, statusLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type Donation = {
@@ -45,18 +47,6 @@ type Donation = {
   profiles: { organization_name: string } | null;
 };
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatDateTime(value: string) {
-  return dateTimeFormat.format(new Date(value));
-}
-
 const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
   available: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
   claimed: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
@@ -64,20 +54,32 @@ const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot
   cancelled: { bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
-const STATUS_STEPS: { status: DonationStatus; label: string }[] = [
-  { status: 'available', label: 'Tersedia' },
-  { status: 'claimed', label: 'Diklaim' },
-  { status: 'delivered', label: 'Disalurkan' },
-];
+const STATUS_STEP_KEYS: DonationStatus[] = ['available', 'claimed', 'delivered'];
 
 export default function PartnerDonationDetail() {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile } = useAuth();
   const [busy, setBusy] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
   const refreshReviews = useRef<() => Promise<void>>(null);
   const now = useNow();
+
+  const dateTimeFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [locale]
+  );
+
+  const formatDateTime = (value: string) => dateTimeFormat.format(new Date(value));
 
   const { data: donation, loading, refreshing, error: loadError, refresh: load } = useLoad(
     useCallback(
@@ -100,7 +102,13 @@ export default function PartnerDonationDetail() {
 
   const claim = async () => {
     if (!donation || busy || !canClaimDonation(donation.status, donation.expiry_time, !!profile?.is_verified)) {
-      Alert.alert('Donasi tidak dapat diklaim', 'Donasi tidak tersedia, kedaluwarsa, atau akun belum terverifikasi.');
+      Alert.alert(
+        pick('Donasi tidak dapat diklaim', 'Donation cannot be claimed'),
+        pick(
+          'Donasi tidak tersedia, kedaluwarsa, atau akun belum terverifikasi.',
+          'Donation is unavailable, expired, or your account is not verified yet.'
+        )
+      );
       return;
     }
     setBusy(true);
@@ -108,11 +116,19 @@ export default function PartnerDonationDetail() {
       const { data, error } = await supabase.rpc('claim_donation', { p_donation_id: donation.id });
       const result = data as { success: boolean; error?: string } | null;
       if (error) throw error;
-      if (!result?.success) throw new Error(result?.error ?? 'Gagal mengklaim donasi');
-      Alert.alert('Donasi diklaim', 'Cek menu Pesanan saya untuk melihat statusnya.');
+      if (!result?.success) {
+        throw new Error(result?.error ?? pick('Gagal mengklaim donasi', 'Failed to claim donation'));
+      }
+      Alert.alert(
+        pick('Donasi diklaim', 'Donation claimed'),
+        pick('Cek menu Pesanan saya untuk melihat statusnya.', 'Check My orders to view its status.')
+      );
       router.replace('/partner/orders');
     } catch (error) {
-      Alert.alert('Gagal mengklaim', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal mengklaim', 'Claim failed'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusy(false);
     }
@@ -126,7 +142,10 @@ export default function PartnerDonationDetail() {
       if (error) throw error;
       router.push({ pathname: '/partner/messages', params: { thread: String(data) } });
     } catch (error) {
-      Alert.alert('Chat belum bisa dibuka', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Chat belum bisa dibuka', 'Unable to open chat'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setBusy(false);
     }
@@ -134,7 +153,7 @@ export default function PartnerDonationDetail() {
 
   if (loading && !refreshing) {
     return (
-      <Screen back title="Detail donasi">
+      <Screen back title={pick('Detail donasi', 'Donation details')}>
         <ListSkeleton />
       </Screen>
     );
@@ -146,8 +165,8 @@ export default function PartnerDonationDetail() {
           <Text accessibilityRole="alert" style={[styles.body, { color: theme.urgentInk }]}>
             {loadError}
           </Text>
-          <Button label="Coba lagi" onPress={load} />
-          <Button label="Kembali" onPress={() => router.back()} />
+          <Button label={pick('Coba lagi', 'Try again')} onPress={load} />
+          <Button label={pick('Kembali', 'Back')} onPress={() => router.back()} />
         </View>
       </SafeAreaView>
     );
@@ -157,9 +176,9 @@ export default function PartnerDonationDetail() {
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
         <View style={styles.center}>
           <Text style={[styles.body, { color: theme.textSecondary }]}>
-            Donasi tidak ditemukan atau tidak tersedia.
+            {pick('Donasi tidak ditemukan atau tidak tersedia.', 'Donation not found or unavailable.')}
           </Text>
-          <Button label="Kembali ke donasi" onPress={() => router.back()} />
+          <Button label={pick('Kembali ke donasi', 'Back to donations')} onPress={() => router.back()} />
         </View>
       </SafeAreaView>
     );
@@ -167,16 +186,21 @@ export default function PartnerDonationDetail() {
 
   const hasLocation = donation.latitude !== null && donation.longitude !== null;
   const tone = STATUS_TONE[donation.status];
-  const currentStep = STATUS_STEPS.findIndex((s) => s.status === donation.status);
+  const currentStep = STATUS_STEP_KEYS.findIndex((s) => s === donation.status);
   const claimable = canClaimDonation(donation.status, donation.expiry_time, !!profile?.is_verified, now);
+  const providerName = donation.profiles?.organization_name ?? pick('Penyedia', 'Provider');
 
   const infoItems: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }[] = [
-    { icon: 'storefront-outline', label: 'Penyedia', value: donation.profiles?.organization_name ?? 'Penyedia' },
-    { icon: 'cube-outline', label: 'Jumlah', value: `${donation.quantity} ${donation.unit}` },
-    { icon: 'time-outline', label: 'Batas layak konsumsi', value: formatDateTime(donation.expiry_time) },
-    { icon: 'location-outline', label: 'Alamat pengambilan', value: donation.pickup_address },
+    { icon: 'storefront-outline', label: pick('Penyedia', 'Provider'), value: providerName },
+    {
+      icon: 'cube-outline',
+      label: pick('Jumlah', 'Quantity'),
+      value: `${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`,
+    },
+    { icon: 'time-outline', label: pick('Batas layak konsumsi', 'Best before'), value: formatDateTime(donation.expiry_time) },
+    { icon: 'location-outline', label: pick('Alamat pengambilan', 'Pickup address'), value: donation.pickup_address },
     ...(donation.description
-      ? [{ icon: 'document-text-outline' as const, label: 'Catatan penyedia', value: donation.description }]
+      ? [{ icon: 'document-text-outline' as const, label: pick('Catatan penyedia', 'Provider notes'), value: donation.description }]
       : []),
   ];
 
@@ -184,7 +208,7 @@ export default function PartnerDonationDetail() {
     <Screen
       back
       title={donation.food_name}
-      description={`${donation.profiles?.organization_name ?? 'Penyedia'} · ${donation.category}`}
+      description={`${providerName} · ${categoryLabel(donation.category, lang)}`}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -199,13 +223,23 @@ export default function PartnerDonationDetail() {
       {/* Hero Media */}
       <View style={[styles.mediaCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {donation.image_url ? (
-          <Image
-            source={donation.image_url}
-            cachePolicy="memory-disk"
-            contentFit="cover"
-            accessibilityLabel={`Foto ${donation.food_name}`}
-            style={styles.photo}
-          />
+          <Pressable
+            onPress={() => setPhotoOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={pick(`Perbesar foto ${donation.food_name}`, `Expand photo of ${donation.food_name}`)}
+          >
+            <Image
+              source={donation.image_url}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              accessibilityLabel={pick(`Foto ${donation.food_name}`, `Photo of ${donation.food_name}`)}
+              style={styles.photo}
+            />
+            <View style={styles.expandHint}>
+              <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.expandHintText}>{pick('Perbesar', 'Expand')}</Text>
+            </View>
+          </Pressable>
         ) : (
           <View style={[styles.photoPlaceholder, { backgroundColor: theme.secondary }]}>
             <Ionicons name="restaurant-outline" size={42} color={theme.primary} />
@@ -214,10 +248,17 @@ export default function PartnerDonationDetail() {
         <View style={[styles.floatingStatus, { backgroundColor: theme[tone.bg] }]}>
           <View style={[styles.statusDot, { backgroundColor: theme[tone.dot] }]} />
           <Text style={[styles.statusText, { color: theme[tone.ink] }]}>
-            {STATUS_LABEL[donation.status]}
+            {statusLabel(donation.status, lang)}
           </Text>
         </View>
       </View>
+
+      <PhotoLightbox
+        uri={donation.image_url}
+        caption={`${donation.food_name} · ${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`}
+        visible={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+      />
 
       {/* Details Card */}
       <Card style={styles.detailCard}>
@@ -248,7 +289,9 @@ export default function PartnerDonationDetail() {
       <Card>
         <View style={styles.cardHeaderRow}>
           <Ionicons name="map-outline" size={19} color={theme.primary} />
-          <Text style={[styles.section, { color: theme.text }]}>Lokasi pengambilan</Text>
+          <Text style={[styles.section, { color: theme.text }]}>
+            {pick('Lokasi pengambilan', 'Pickup location')}
+          </Text>
         </View>
         {hasLocation ? (
           <>
@@ -267,13 +310,16 @@ export default function PartnerDonationDetail() {
             >
               <Ionicons name="navigate-outline" size={17} color={theme.primary} />
               <Text style={[styles.outlineActionText, { color: theme.primary }]}>
-                Buka petunjuk arah
+                {pick('Buka petunjuk arah', 'Open directions')}
               </Text>
             </Pressable>
           </>
         ) : (
           <Text style={[styles.body, { color: theme.textSecondary }]}>
-            Penyedia belum menambahkan titik peta. Gunakan alamat pengambilan di atas.
+            {pick(
+              'Penyedia belum menambahkan titik peta. Gunakan alamat pengambilan di atas.',
+              'The provider has not added a map pin yet. Use the pickup address above.'
+            )}
           </Text>
         )}
       </Card>
@@ -282,19 +328,23 @@ export default function PartnerDonationDetail() {
       <Card>
         <View style={styles.cardHeaderRow}>
           <Ionicons name="git-commit-outline" size={19} color={theme.primary} />
-          <Text style={[styles.section, { color: theme.text }]}>Tahap donasi</Text>
+          <Text style={[styles.section, { color: theme.text }]}>
+            {pick('Tahap donasi', 'Donation status')}
+          </Text>
         </View>
         {donation.status === 'cancelled' ? (
           <View style={[styles.cancelledBox, { backgroundColor: theme.urgentSoft }]}>
             <Ionicons name="close-circle" size={18} color={theme.urgentInk} />
-            <Text style={[styles.cancelledText, { color: theme.urgentInk }]}>Donasi dibatalkan</Text>
+            <Text style={[styles.cancelledText, { color: theme.urgentInk }]}>
+              {pick('Donasi dibatalkan', 'Donation cancelled')}
+            </Text>
           </View>
         ) : (
           <View style={styles.horizontalSteps}>
-            {STATUS_STEPS.map((step, i) => {
+            {STATUS_STEP_KEYS.map((stepStatus, i) => {
               const reached = i <= currentStep;
               return (
-                <View key={step.status} style={styles.hStepItem}>
+                <View key={stepStatus} style={styles.hStepItem}>
                   <View
                     style={[
                       styles.hStepDot,
@@ -314,7 +364,7 @@ export default function PartnerDonationDetail() {
                       { color: reached ? theme.text : theme.textSecondary },
                     ]}
                   >
-                    {step.label}
+                    {statusLabel(stepStatus, lang)}
                   </Text>
                 </View>
               );
@@ -328,10 +378,14 @@ export default function PartnerDonationDetail() {
         <Pressable
           disabled={busy || !claimable}
           onPress={() =>
-            Alert.alert('Klaim donasi ini?', `${donation.food_name} · ${donation.quantity} ${donation.unit}`, [
-              { text: 'Batal', style: 'cancel' },
-              { text: 'Klaim', onPress: claim },
-            ])
+            Alert.alert(
+              pick('Klaim donasi ini?', 'Claim this donation?'),
+              `${donation.food_name} · ${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`,
+              [
+                { text: pick('Batal', 'Cancel'), style: 'cancel' },
+                { text: pick('Klaim', 'Claim'), onPress: claim },
+              ]
+            )
           }
           accessibilityRole="button"
           style={({ pressed }) => [
@@ -357,7 +411,7 @@ export default function PartnerDonationDetail() {
                   { color: claimable ? theme.primaryForeground : theme.textSecondary },
                 ]}
               >
-                Klaim donasi
+                {pick('Klaim donasi', 'Claim donation')}
               </Text>
             </>
           )}
@@ -379,14 +433,17 @@ export default function PartnerDonationDetail() {
           >
             <Ionicons name="chatbubble-ellipses-outline" size={18} color={theme.primary} />
             <Text style={[styles.outlineActionText, { color: theme.primary }]}>
-              Hubungi penyedia
+              {pick('Hubungi penyedia', 'Contact provider')}
             </Text>
           </Pressable>
         ) : null}
 
         {!canClaimDonation(donation.status, donation.expiry_time, true, now) ? (
           <Text style={[styles.footnote, { color: theme.textSecondary }]}>
-            Donasi ini sudah tidak tersedia untuk diklaim.
+            {pick(
+              'Donasi ini sudah tidak tersedia untuk diklaim.',
+              'This donation is no longer available to claim.'
+            )}
           </Text>
         ) : null}
 
@@ -394,7 +451,10 @@ export default function PartnerDonationDetail() {
           <View style={[styles.cancelledBox, { backgroundColor: theme.soonSoft }]}>
             <Ionicons name="shield-half-outline" size={18} color={theme.soonInk} />
             <Text style={[styles.cancelledText, { color: theme.soonInk, flex: 1 }]}>
-              Akun belum diverifikasi, jadi belum dapat menghubungi penyedia atau mengklaim donasi.
+              {pick(
+                'Akun belum diverifikasi, jadi belum dapat menghubungi penyedia atau mengklaim donasi.',
+                'Your account is not verified yet, so you cannot contact providers or claim donations.'
+              )}
             </Text>
           </View>
         ) : null}
@@ -431,6 +491,19 @@ const styles = StyleSheet.create({
   },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
   statusText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
+  expandHint: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(14, 36, 71, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  expandHintText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 11.5 },
 
   detailCard: { paddingVertical: 8, gap: 0 },
   freshnessBox: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },

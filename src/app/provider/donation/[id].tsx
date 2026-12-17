@@ -1,29 +1,39 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import ExpiryPicker from '@expo/ui/community/datetime-picker';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Linking,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PrimaryButton as Action } from '@/components/form';
+import { ConfirmSheet } from '@/components/confirm-sheet';
+import { Chip, PrimaryButton as Action, TextField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
+import { PhotoLightbox } from '@/components/photo-lightbox';
 import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { STATUS_LABEL, type DonationStatus } from '@/lib/donations';
+import {
+  DONATION_CATEGORIES,
+  DONATION_UNITS,
+  type DonationStatus,
+} from '@/lib/donations';
+import { categoryLabel, statusLabel, unitLabel, useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 
 type Donation = {
@@ -43,18 +53,6 @@ type Donation = {
   updated_at: string | null;
 };
 
-const dateTimeFormat = new Intl.DateTimeFormat('id-ID', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatDateTime(value: string) {
-  return dateTimeFormat.format(new Date(value));
-}
-
 const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot: ThemeColor }> = {
   available: { bg: 'freshSoft', ink: 'freshInk', dot: 'fresh' },
   claimed: { bg: 'soonSoft', ink: 'soonInk', dot: 'soon' },
@@ -62,19 +60,40 @@ const STATUS_TONE: Record<DonationStatus, { bg: ThemeColor; ink: ThemeColor; dot
   cancelled: { bg: 'urgentSoft', ink: 'urgentInk', dot: 'urgent' },
 };
 
-const STATUS_STEPS: { status: DonationStatus; label: string; hint: string }[] = [
-  { status: 'available', label: 'Donasi tersedia', hint: 'Ditampilkan untuk mitra penyalur' },
-  { status: 'claimed', label: 'Diklaim mitra', hint: 'Mitra sedang dalam proses penjemputan' },
-  { status: 'delivered', label: 'Selesai disalurkan', hint: 'Makanan berhasil diterima penerima' },
-];
-
 export default function ProviderDonationDetail() {
   const theme = useTheme();
+  const { lang, locale, pick } = useLanguage();
   const router = useRouter();
+  const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { session } = useAuth();
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editCategory, setEditCategory] = useState<string>(DONATION_CATEGORIES[0]);
+  const [editQty, setEditQty] = useState('');
+  const [editUnit, setEditUnit] = useState<string>(DONATION_UNITS[0]);
+  const [editAddress, setEditAddress] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [editExpiry, setEditExpiry] = useState<Date>(() => new Date());
   const refreshReviews = useRef<() => Promise<void>>(null);
+
+  const dateTimeFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    [locale]
+  );
+
+  const formatDateTime = (value: string) => dateTimeFormat.format(new Date(value));
 
   const { data: donation, loading, refreshing, error: loadError, refresh: load } = useLoad(
     useCallback(
@@ -105,13 +124,96 @@ export default function ProviderDonationDetail() {
       const { data, error } = await supabase.rpc('cancel_donation', { p_donation_id: donation.id } as never);
       if (error) throw error;
       const result = data as { success?: boolean; error?: string } | null;
-      if (result?.success === false) throw new Error(result.error ?? 'Gagal membatalkan donasi');
-      Alert.alert('Donasi dibatalkan', 'Donasi tidak lagi tersedia untuk mitra.');
+      if (result?.success === false) {
+        throw new Error(result.error ?? pick('Gagal membatalkan donasi', 'Failed to cancel donation'));
+      }
+      setConfirmingCancel(false);
       await load();
+      toast.show({
+        title: pick('Donasi dibatalkan', 'Donation cancelled'),
+        message: pick('Donasi tidak lagi tersedia untuk mitra.', 'This donation is no longer available to partners.'),
+        tone: 'info',
+      });
     } catch (error) {
-      Alert.alert('Gagal membatalkan donasi', error instanceof Error ? error.message : 'Coba lagi.');
+      Alert.alert(
+        pick('Gagal membatalkan donasi', 'Failed to cancel donation'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const startEditing = () => {
+    if (!donation || donation.status !== 'available') return;
+    setEditName(donation.food_name);
+    setEditCategory(donation.category);
+    setEditQty(String(donation.quantity));
+    setEditUnit(donation.unit);
+    setEditAddress(donation.pickup_address);
+    setEditDescription(donation.description ?? '');
+    setEditExpiry(new Date(donation.expiry_time));
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (!donation || !session?.user.id || savingEdit) return;
+    const amount = Number(editQty);
+    if (
+      editName.trim().length < 2 ||
+      !Number.isInteger(amount) ||
+      amount <= 0 ||
+      editAddress.trim().length < 5
+    ) {
+      Alert.alert(
+        pick('Data belum lengkap', 'Incomplete details'),
+        pick(
+          'Isi nama makanan (minimal 2 karakter), jumlah (> 0), dan alamat pengambilan (minimal 5 karakter).',
+          'Enter food name (at least 2 characters), quantity (> 0), and pickup address (at least 5 characters).'
+        )
+      );
+      return;
+    }
+    if (!Number.isFinite(editExpiry.getTime()) || editExpiry.getTime() <= Date.now()) {
+      Alert.alert(
+        pick('Waktu tidak valid', 'Invalid time'),
+        pick('Pilih batas waktu layak konsumsi di masa mendatang.', 'Choose a future best-before time.')
+      );
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const { error } = await supabase
+        .from('donations')
+        .update({
+          food_name: editName.trim(),
+          category: editCategory,
+          quantity: amount,
+          unit: editUnit,
+          pickup_address: editAddress.trim(),
+          description: editDescription.trim() || null,
+          expiry_time: editExpiry.toISOString(),
+        })
+        .eq('id', donation.id)
+        .eq('provider_id', session.user.id)
+        .eq('status', 'available')
+        .select('id')
+        .single();
+      if (error) throw error;
+      setEditing(false);
+      await load();
+      toast.show({
+        title: pick('Donasi diperbarui', 'Donation updated'),
+        message: pick('Perubahan langsung terlihat oleh mitra.', 'Changes are immediately visible to partners.'),
+      });
+    } catch (error) {
+      Alert.alert(
+        pick('Gagal menyimpan perubahan', 'Failed to save changes'),
+        error instanceof Error ? error.message : pick('Coba lagi.', 'Please try again.')
+      );
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -126,7 +228,10 @@ export default function ProviderDonationDetail() {
       .limit(1)
       .maybeSingle();
     if (order.error || !order.data) {
-      Alert.alert('Chat belum tersedia', order.error?.message ?? 'Belum ada mitra yang mengklaim donasi ini.');
+      Alert.alert(
+        pick('Chat belum tersedia', 'Chat unavailable'),
+        order.error?.message ?? pick('Belum ada mitra yang mengklaim donasi ini.', 'No partner has claimed this donation yet.')
+      );
       return;
     }
     const { data, error } = await supabase
@@ -137,7 +242,10 @@ export default function ProviderDonationDetail() {
       .eq('partner_id', order.data.partner_id)
       .maybeSingle();
     if (error || !data) {
-      Alert.alert('Chat belum tersedia', error?.message ?? 'Mitra belum memulai percakapan.');
+      Alert.alert(
+        pick('Chat belum tersedia', 'Chat unavailable'),
+        error?.message ?? pick('Mitra belum memulai percakapan.', 'The partner has not started a conversation yet.')
+      );
       return;
     }
     router.push({ pathname: '/provider/messages', params: { thread: data.id } });
@@ -145,7 +253,7 @@ export default function ProviderDonationDetail() {
 
   if (loading && !refreshing) {
     return (
-      <Screen back title="Detail donasi">
+      <Screen back title={pick('Detail donasi', 'Donation details')}>
         <ListSkeleton />
       </Screen>
     );
@@ -157,8 +265,8 @@ export default function ProviderDonationDetail() {
           <Text accessibilityRole="alert" style={[styles.body, { color: theme.urgentInk }]}>
             {loadError}
           </Text>
-          <Action label="Coba lagi" onPress={load} />
-          <Action label="Kembali" onPress={() => router.back()} />
+          <Action label={pick('Coba lagi', 'Try again')} onPress={load} />
+          <Action label={pick('Kembali', 'Back')} onPress={() => router.back()} />
         </View>
       </SafeAreaView>
     );
@@ -168,28 +276,176 @@ export default function ProviderDonationDetail() {
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
         <View style={styles.center}>
           <Text style={[styles.body, { color: theme.textSecondary }]}>
-            Donasi tidak ditemukan atau bukan milik akun Anda.
+            {pick(
+              'Donasi tidak ditemukan atau bukan milik akun Anda.',
+              'Donation not found or does not belong to your account.'
+            )}
           </Text>
-          <Action label="Kembali ke daftar" onPress={() => router.back()} />
+          <Action label={pick('Kembali ke daftar', 'Back to list')} onPress={() => router.back()} />
         </View>
       </SafeAreaView>
     );
   }
 
+  if (editing) {
+    return (
+      <Screen
+        back
+        title={pick('Edit donasi', 'Edit donation')}
+        description={pick(
+          'Perbarui detail donasi yang masih berstatus Tersedia.',
+          'Update details for a donation that is still Available.'
+        )}
+      >
+        <Pressable
+          onPress={() => setEditing(false)}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.outlineAction,
+            { borderColor: theme.border, backgroundColor: theme.card, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <Ionicons name="arrow-back" size={17} color={theme.text} />
+          <Text style={[styles.outlineActionText, { color: theme.text }]}>
+            {pick('Batal mengedit', 'Cancel editing')}
+          </Text>
+        </Pressable>
+
+        <Card style={styles.editCard}>
+          <TextField
+            label={pick('Nama makanan', 'Food name')}
+            value={editName}
+            onChangeText={setEditName}
+            placeholder={pick('Contoh: Nasi rames', 'e.g. Mixed rice box')}
+          />
+
+          <View style={styles.editField}>
+            <Text style={[styles.editLabel, { color: theme.text }]}>{pick('Kategori', 'Category')}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={styles.editChips}>
+                {DONATION_CATEGORIES.map((option) => (
+                  <Chip
+                    key={option}
+                    label={categoryLabel(option, lang)}
+                    selected={editCategory === option}
+                    onPress={() => setEditCategory(option)}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+          </View>
+
+          <TextField
+            label={pick('Jumlah', 'Quantity')}
+            value={editQty}
+            onChangeText={setEditQty}
+            keyboardType="number-pad"
+            placeholder="0"
+          />
+
+          <View style={styles.editField}>
+            <Text style={[styles.editLabel, { color: theme.text }]}>{pick('Satuan', 'Unit')}</Text>
+            <View style={styles.editChips}>
+              {DONATION_UNITS.map((value) => (
+                <Chip
+                  key={value}
+                  label={unitLabel(value, lang)}
+                  selected={editUnit === value}
+                  onPress={() => setEditUnit(value)}
+                />
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.editField}>
+            <Text style={[styles.editLabel, { color: theme.text }]}>
+              {pick('Batas layak konsumsi', 'Best before')}
+            </Text>
+            <ExpiryPicker
+              value={editExpiry}
+              minimumDate={new Date()}
+              mode="datetime"
+              presentation="inline"
+              onValueChange={(_, value) => setEditExpiry(value)}
+            />
+          </View>
+
+          <TextField
+            label={pick('Alamat pengambilan', 'Pickup address')}
+            value={editAddress}
+            onChangeText={setEditAddress}
+            placeholder={pick('Alamat lengkap', 'Full address')}
+            multiline
+          />
+          <TextField
+            label={pick('Catatan kondisi (opsional)', 'Condition notes (optional)')}
+            value={editDescription}
+            onChangeText={setEditDescription}
+            placeholder={pick('Contoh: masih hangat', 'e.g. still warm')}
+            multiline
+          />
+
+          <Pressable
+            onPress={saveEdit}
+            disabled={savingEdit}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.primaryAction,
+              { backgroundColor: theme.primary, opacity: savingEdit ? 0.6 : pressed ? 0.85 : 1 },
+            ]}
+          >
+            {savingEdit ? (
+              <ActivityIndicator color={theme.primaryForeground} size="small" />
+            ) : (
+              <>
+                <Ionicons name="checkmark-circle-outline" size={19} color={theme.primaryForeground} />
+                <Text style={[styles.primaryActionText, { color: theme.primaryForeground }]}>
+                  {pick('Simpan perubahan', 'Save changes')}
+                </Text>
+              </>
+            )}
+          </Pressable>
+        </Card>
+      </Screen>
+    );
+  }
+
+  const statusSteps: { status: DonationStatus; label: string; hint: string }[] = [
+    {
+      status: 'available',
+      label: pick('Donasi tersedia', 'Donation available'),
+      hint: pick('Ditampilkan untuk mitra penyalur', 'Visible to distribution partners'),
+    },
+    {
+      status: 'claimed',
+      label: pick('Diklaim mitra', 'Claimed by partner'),
+      hint: pick('Mitra sedang dalam proses penjemputan', 'Partner is picking up the food'),
+    },
+    {
+      status: 'delivered',
+      label: pick('Selesai disalurkan', 'Delivered'),
+      hint: pick('Makanan berhasil diterima penerima', 'Food has been delivered to recipients'),
+    },
+  ];
+
   const isLive = donation.status === 'available' || donation.status === 'claimed';
-  const currentStep = STATUS_STEPS.findIndex((step) => step.status === donation.status);
+  const currentStep = statusSteps.findIndex((step) => step.status === donation.status);
   const tone = STATUS_TONE[donation.status];
 
   const infoItems: { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }[] = [
-    { icon: 'cube-outline', label: 'Jumlah', value: `${donation.quantity} ${donation.unit}` },
-    { icon: 'time-outline', label: 'Batas kelayakan', value: formatDateTime(donation.expiry_time) },
-    { icon: 'calendar-outline', label: 'Dicatat pada', value: formatDateTime(donation.created_at) },
+    {
+      icon: 'cube-outline',
+      label: pick('Jumlah', 'Quantity'),
+      value: `${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`,
+    },
+    { icon: 'time-outline', label: pick('Batas kelayakan', 'Best before'), value: formatDateTime(donation.expiry_time) },
+    { icon: 'calendar-outline', label: pick('Dicatat pada', 'Created at'), value: formatDateTime(donation.created_at) },
     ...(donation.updated_at
-      ? [{ icon: 'refresh-outline' as const, label: 'Terakhir diperbarui', value: formatDateTime(donation.updated_at) }]
+      ? [{ icon: 'refresh-outline' as const, label: pick('Terakhir diperbarui', 'Last updated'), value: formatDateTime(donation.updated_at) }]
       : []),
-    { icon: 'location-outline', label: 'Alamat pengambilan', value: donation.pickup_address },
+    { icon: 'location-outline', label: pick('Alamat pengambilan', 'Pickup address'), value: donation.pickup_address },
     ...(donation.description
-      ? [{ icon: 'document-text-outline' as const, label: 'Kondisi / catatan', value: donation.description }]
+      ? [{ icon: 'document-text-outline' as const, label: pick('Kondisi / catatan', 'Condition / notes'), value: donation.description }]
       : []),
   ];
 
@@ -197,7 +453,7 @@ export default function ProviderDonationDetail() {
     <Screen
       back
       title={donation.food_name}
-      description={donation.category}
+      description={categoryLabel(donation.category, lang)}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -212,13 +468,23 @@ export default function ProviderDonationDetail() {
       {/* Hero Media + Status Pill */}
       <View style={[styles.mediaCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {donation.image_url ? (
-          <Image
-            source={donation.image_url}
-            cachePolicy="memory-disk"
-            contentFit="cover"
-            accessibilityLabel={`Foto ${donation.food_name}`}
-            style={styles.photo}
-          />
+          <Pressable
+            onPress={() => setPhotoOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={pick(`Perbesar foto ${donation.food_name}`, `Expand photo of ${donation.food_name}`)}
+          >
+            <Image
+              source={donation.image_url}
+              cachePolicy="memory-disk"
+              contentFit="cover"
+              accessibilityLabel={pick(`Foto ${donation.food_name}`, `Photo of ${donation.food_name}`)}
+              style={styles.photo}
+            />
+            <View style={styles.expandHint}>
+              <Ionicons name="expand-outline" size={14} color="#FFFFFF" />
+              <Text style={styles.expandHintText}>{pick('Perbesar', 'Expand')}</Text>
+            </View>
+          </Pressable>
         ) : (
           <View style={[styles.photoPlaceholder, { backgroundColor: theme.secondary }]}>
             <Ionicons name="restaurant-outline" size={42} color={theme.primary} />
@@ -227,10 +493,17 @@ export default function ProviderDonationDetail() {
         <View style={[styles.floatingStatus, { backgroundColor: theme[tone.bg] }]}>
           <View style={[styles.statusDot, { backgroundColor: theme[tone.dot] }]} />
           <Text style={[styles.statusText, { color: theme[tone.ink] }]}>
-            {STATUS_LABEL[donation.status]}
+            {statusLabel(donation.status, lang)}
           </Text>
         </View>
       </View>
+
+      <PhotoLightbox
+        uri={donation.image_url}
+        caption={`${donation.food_name} · ${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`}
+        visible={photoOpen}
+        onClose={() => setPhotoOpen(false)}
+      />
 
       {/* Freshness + Details Card */}
       <Card style={styles.detailCard}>
@@ -263,7 +536,9 @@ export default function ProviderDonationDetail() {
       <Card>
         <View style={styles.cardHeaderRow}>
           <Ionicons name="map-outline" size={19} color={theme.primary} />
-          <Text style={[styles.section, { color: theme.text }]}>Lokasi pengambilan</Text>
+          <Text style={[styles.section, { color: theme.text }]}>
+            {pick('Lokasi pengambilan', 'Pickup location')}
+          </Text>
         </View>
         {donation.latitude !== null && donation.longitude !== null ? (
           <>
@@ -282,13 +557,16 @@ export default function ProviderDonationDetail() {
             >
               <Ionicons name="navigate-outline" size={17} color={theme.primary} />
               <Text style={[styles.outlineActionText, { color: theme.primary }]}>
-                Buka petunjuk arah
+                {pick('Buka petunjuk arah', 'Open directions')}
               </Text>
             </Pressable>
           </>
         ) : (
           <Text style={[styles.body, { color: theme.textSecondary }]}>
-            Titik peta tidak ditambahkan. Mitra dapat menggunakan alamat pengambilan di atas.
+            {pick(
+              'Titik peta tidak ditambahkan. Mitra dapat menggunakan alamat pengambilan di atas.',
+              'No map pin added. Partners can use the pickup address above.'
+            )}
           </Text>
         )}
       </Card>
@@ -297,20 +575,22 @@ export default function ProviderDonationDetail() {
       <Card>
         <View style={styles.cardHeaderRow}>
           <Ionicons name="git-commit-outline" size={19} color={theme.primary} />
-          <Text style={[styles.section, { color: theme.text }]}>Perjalanan donasi</Text>
+          <Text style={[styles.section, { color: theme.text }]}>
+            {pick('Perjalanan donasi', 'Donation progress')}
+          </Text>
         </View>
         {donation.status === 'cancelled' ? (
           <View style={[styles.cancelledBox, { backgroundColor: theme.urgentSoft }]}>
             <Ionicons name="close-circle" size={18} color={theme.urgentInk} />
             <Text style={[styles.cancelledText, { color: theme.urgentInk }]}>
-              Donasi ini telah dibatalkan.
+              {pick('Donasi ini telah dibatalkan.', 'This donation has been cancelled.')}
             </Text>
           </View>
         ) : (
           <View style={styles.stepper}>
-            {STATUS_STEPS.map((step, index) => {
+            {statusSteps.map((step, index) => {
               const reached = index <= currentStep;
-              const isLast = index === STATUS_STEPS.length - 1;
+              const isLast = index === statusSteps.length - 1;
               return (
                 <View key={step.status} style={styles.stepRow}>
                   <View style={styles.stepIndicatorCol}>
@@ -373,50 +653,89 @@ export default function ProviderDonationDetail() {
           >
             <Ionicons name="chatbubble-ellipses-outline" size={19} color={theme.primaryForeground} />
             <Text style={[styles.primaryActionText, { color: theme.primaryForeground }]}>
-              Chat dengan mitra
+              {pick('Chat dengan mitra', 'Chat with partner')}
             </Text>
           </Pressable>
         ) : null}
 
         {donation.status === 'available' ? (
-          <Pressable
-            disabled={cancelling}
-            onPress={() =>
-              Alert.alert(
-                'Batalkan donasi ini?',
-                `"${donation.food_name}" tidak lagi muncul di daftar mitra.`,
-                [
-                  { text: 'Jangan batalkan', style: 'cancel' },
-                  { text: 'Batalkan donasi', style: 'destructive', onPress: cancel },
-                ]
-              )
-            }
-            accessibilityRole="button"
-            style={({ pressed }) => [
-              styles.dangerAction,
-              {
-                backgroundColor: theme.urgentSoft,
-                opacity: cancelling ? 0.5 : pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            {cancelling ? (
-              <ActivityIndicator color={theme.urgentInk} size="small" />
-            ) : (
-              <>
-                <Ionicons name="close-circle-outline" size={19} color={theme.urgentInk} />
-                <Text style={[styles.dangerActionText, { color: theme.urgentInk }]}>
-                  Batalkan donasi
-                </Text>
-              </>
-            )}
-          </Pressable>
+          <>
+            <Pressable
+              onPress={startEditing}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.primaryAction,
+                { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Ionicons name="create-outline" size={19} color={theme.primaryForeground} />
+              <Text style={[styles.primaryActionText, { color: theme.primaryForeground }]}>
+                {pick('Edit donasi', 'Edit donation')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              disabled={cancelling}
+              onPress={() => setConfirmingCancel(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.dangerAction,
+                {
+                  backgroundColor: theme.urgentSoft,
+                  opacity: cancelling ? 0.5 : pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              {cancelling ? (
+                <ActivityIndicator color={theme.urgentInk} size="small" />
+              ) : (
+                <>
+                  <Ionicons name="close-circle-outline" size={19} color={theme.urgentInk} />
+                  <Text style={[styles.dangerActionText, { color: theme.urgentInk }]}>
+                    {pick('Batalkan donasi', 'Cancel donation')}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          </>
         ) : (
           <Text style={[styles.footnote, { color: theme.textSecondary }]}>
-            Donasi hanya bisa dibatalkan selama berstatus Tersedia.
+            {pick(
+              'Donasi hanya bisa diedit atau dibatalkan selama berstatus Tersedia.',
+              'Donations can only be edited or cancelled while Available.'
+            )}
           </Text>
         )}
       </View>
+
+      <ConfirmSheet
+        visible={confirmingCancel}
+        tone="danger"
+        icon="warning-outline"
+        title={pick('Batalkan donasi ini?', 'Cancel this donation?')}
+        subtitle={`${donation.food_name} · ${donation.quantity.toLocaleString(locale)} ${unitLabel(donation.unit, lang)}`}
+        bullets={[
+          {
+            icon: 'eye-off-outline',
+            text: pick(
+              'Donasi ini tidak akan muncul lagi di daftar mitra penyalur.',
+              'This donation will no longer appear to distribution partners.'
+            ),
+          },
+          {
+            icon: 'lock-closed-outline',
+            text: pick(
+              'Donasi yang sudah dibatalkan tidak bisa diaktifkan kembali.',
+              'Cancelled donations cannot be reactivated.'
+            ),
+          },
+        ]}
+        confirmLabel={pick('Ya, batalkan donasi', 'Yes, cancel donation')}
+        cancelLabel={pick('Kembali, jangan batalkan', 'Go back, keep donation')}
+        loading={cancelling}
+        onConfirm={cancel}
+        onClose={() => setConfirmingCancel(false)}
+      />
     </Screen>
   );
 }
@@ -445,6 +764,19 @@ const styles = StyleSheet.create({
   },
   statusDot: { width: 7, height: 7, borderRadius: 4 },
   statusText: { fontFamily: jakartaFont('bold'), fontSize: 12 },
+  expandHint: {
+    position: 'absolute',
+    right: 12,
+    bottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(14, 36, 71, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  expandHintText: { color: '#FFFFFF', fontFamily: jakartaFont('bold'), fontSize: 11.5 },
 
   detailCard: { paddingVertical: 8, gap: 0 },
   freshnessBox: {
@@ -528,4 +860,9 @@ const styles = StyleSheet.create({
   },
   dangerActionText: { fontFamily: jakartaFont('bold'), fontSize: 15 },
   footnote: { fontFamily, fontSize: 12.5, textAlign: 'center' },
+
+  editCard: { gap: 14 },
+  editField: { gap: Spacing.two },
+  editLabel: { fontFamily: jakartaFont('bold'), fontSize: 14 },
+  editChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });
