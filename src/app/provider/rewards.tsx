@@ -13,15 +13,19 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { Coin3D } from '@/components/coin-3d';
+import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
+import { hapticSuccess } from '@/lib/haptics';
 import { redemptionStatusLabel, useLanguage } from '@/lib/i18n';
 import { getPointTotals } from '@/lib/point-totals';
 import { supabase } from '@/lib/supabase';
@@ -95,6 +99,7 @@ export default function ProviderRewards() {
   const [rewardPage, setRewardPage] = useState(1);
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
   const [redeemTarget, setRedeemTarget] = useState<Reward | null>(null);
+  const [confettiKey, setConfettiKey] = useState(0);
 
   const empty = {
     points: 0,
@@ -196,8 +201,10 @@ export default function ProviderRewards() {
       if (error) throw error;
 
       setRedeemTarget(null);
+      hapticSuccess();
+      setConfettiKey((k) => k + 1);
       toast.show({
-        title: pick('Penukaran diajukan', 'Redemption requested'),
+        title: pick('Penukaran diajukan!', 'Redemption requested!'),
         message: pick(
           `"${reward.name}" menunggu persetujuan admin.`,
           `"${reward.name}" is awaiting admin approval.`
@@ -279,6 +286,7 @@ export default function ProviderRewards() {
           };
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen
       title={pick('Hadiah & Poin', 'Rewards & Points')}
       description={pick(
@@ -316,7 +324,7 @@ export default function ProviderRewards() {
                   )}
 
                   <View style={styles.costFloatingPill}>
-                    <Ionicons name="sparkles" size={13} color="#FFEBB7" />
+                    <Coin3D size={16} />
                     <Text style={styles.costFloatingText}>
                       {pick(
                         `${reward.points_cost.toLocaleString(locale)} poin`,
@@ -384,15 +392,15 @@ export default function ProviderRewards() {
                     </View>
                   ) : null}
 
-                  <Pressable
+                  <SpringPressable
                     onPress={() => confirmRedeem(reward)}
                     disabled={disabled}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
+                    scaleTo={0.96}
+                    haptic
+                    style={[
                       styles.redeemButton,
                       {
                         backgroundColor: disabled ? theme.muted : theme.primary,
-                        opacity: pressed && !disabled ? 0.85 : 1,
                       },
                     ]}
                   >
@@ -425,7 +433,7 @@ export default function ProviderRewards() {
                         </Text>
                       </>
                     )}
-                  </Pressable>
+                  </SpringPressable>
                 </View>
               </Card>
             );
@@ -544,14 +552,17 @@ export default function ProviderRewards() {
 
             <View style={styles.walletTop}>
               <View style={styles.walletBadge}>
-                <Ionicons name="sparkles" size={13} color="#FFEBB7" />
+                <Coin3D size={15} />
                 <Text style={styles.walletBadgeText}>
                   {pick('Saldo Poin Kebaikan', 'Kindness Points Balance')}
                 </Text>
               </View>
               <View style={styles.walletPointsRow}>
-                <Text style={styles.walletPoints}>{points.toLocaleString(locale)}</Text>
-                <Text style={styles.walletUnit}>{pick('poin', 'pts')}</Text>
+                <Coin3D size={44} interactive />
+                <View style={styles.walletPointsNumbers}>
+                  <Text style={styles.walletPoints}>{points.toLocaleString(locale)}</Text>
+                  <Text style={styles.walletUnit}>{pick('poin', 'pts')}</Text>
+                </View>
               </View>
               <Text style={styles.walletHint}>
                 {pick('+10 poin setiap donasi selesai disalurkan', '+10 points for every delivered donation')}
@@ -701,6 +712,8 @@ export default function ProviderRewards() {
         onClose={() => setRedeemTarget(null)}
       />
     </Screen>
+    <ConfettiBurst burstKey={confettiKey} />
+    </View>
   );
 }
 
@@ -781,6 +794,11 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
   walletPointsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  walletPointsNumbers: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: 8,

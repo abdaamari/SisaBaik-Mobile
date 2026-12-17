@@ -26,6 +26,8 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { AppBackground } from '@/components/app-background';
 import { Brand } from '@/components/brand';
+import { Coin3D } from '@/components/coin-3d';
+import { JellySticker } from '@/components/jelly-sticker';
 import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { ROLE_HOME, useAuth } from '@/lib/auth';
@@ -432,10 +434,9 @@ function SlideArtwork({ id }: { id: Slide['id'] }) {
           style={styles.heroFoodImage}
           accessibilityLabel={pick('Semangkuk makanan segar SisaBaik', 'A bowl of fresh SisaBaik food')}
         />
-        <Image
-          source={require('../../assets/images/stiker.png')}
-          contentFit="contain"
-          style={styles.heroSticker}
+        <JellySticker
+          containerStyle={styles.heroSticker}
+          style={{ width: 72, height: 72 }}
           accessibilityLabel={pick('Stiker Selamatkan Makanan', 'Rescue Food sticker')}
         />
       </View>
@@ -533,7 +534,7 @@ function SlideArtwork({ id }: { id: Slide['id'] }) {
         </View>
 
         <View style={[styles.pointsStrip, { backgroundColor: theme.primary }]}>
-          <Ionicons name="sparkles" size={16} color="#FFEBB7" />
+          <Coin3D size={20} interactive />
           <Text style={[styles.pointsStripText, { color: theme.primaryForeground }]}>
             {pick('+10 poin di setiap donasi tersalurkan', '+10 points per delivered donation')}
           </Text>

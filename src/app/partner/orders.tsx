@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 
+import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Freshness } from '@/components/freshness';
 import { Pagination } from '@/components/pagination';
@@ -23,6 +24,7 @@ import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { categoryLabel, orderStatusLabel, unitLabel, useLanguage } from '@/lib/i18n';
+import { hapticSuccess } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 
 type OrderStatus = 'pending' | 'in_transit' | 'completed' | 'cancelled';
@@ -88,6 +90,7 @@ function OrdersList({ status }: { status?: string }) {
   ];
 
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [confettiKey, setConfettiKey] = useState(0);
   const [pendingAction, setPendingAction] = useState<{
     order: OrderRow;
     next: 'in_transit' | 'completed' | 'cancelled';
@@ -140,21 +143,32 @@ function OrdersList({ status }: { status?: string }) {
 
       await load();
       setPendingAction(null);
+      if (next === 'completed') {
+        hapticSuccess();
+        setConfettiKey((k) => k + 1);
+      }
       toast.show({
         title:
           next === 'cancelled'
             ? pick('Pesanan dibatalkan', 'Order cancelled')
-            : pick('Status diperbarui', 'Status updated'),
+            : next === 'completed'
+              ? pick('Penyaluran selesai!', 'Delivery completed!')
+              : pick('Status diperbarui', 'Status updated'),
         message:
           next === 'cancelled'
             ? pick(
                 'Donasi kini kembali tersedia untuk mitra lain.',
                 'The donation is now available to other partners again.'
               )
-            : pick(
-                `Pesanan sekarang berstatus ${getOrderStatusLabel(next).toLowerCase()}.`,
-                `Order status is now ${getOrderStatusLabel(next).toLowerCase()}.`
-              ),
+            : next === 'completed'
+              ? pick(
+                  'Terima kasih telah membantu menyelamatkan makanan hari ini!',
+                  'Thank you for helping rescue food today!'
+                )
+              : pick(
+                  `Pesanan sekarang berstatus ${getOrderStatusLabel(next).toLowerCase()}.`,
+                  `Order status is now ${getOrderStatusLabel(next).toLowerCase()}.`
+                ),
         tone: next === 'cancelled' ? 'info' : 'success',
       });
     } catch (error) {
@@ -275,6 +289,7 @@ function OrdersList({ status }: { status?: string }) {
   );
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen
       title={pick('Pesanan saya', 'My orders')}
       description={pick(
@@ -577,6 +592,8 @@ function OrdersList({ status }: { status?: string }) {
         onClose={() => setPendingAction(null)}
       />
     </Screen>
+    <ConfettiBurst burstKey={confettiKey} />
+    </View>
   );
 }
 

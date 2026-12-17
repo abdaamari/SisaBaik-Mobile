@@ -22,6 +22,8 @@ import Animated, {
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { fontFamily, jakartaFont, Theme } from '@/constants/theme';
+import { Coin3D } from './coin-3d';
+import { JellySticker } from './jelly-sticker';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoad } from '@/hooks/use-load';
 import { useNow } from '@/hooks/use-now';
@@ -688,10 +690,9 @@ export function Dashboard() {
             </Text>
           </View>
           <View style={styles.stickerAura}>
-            <Image
-              source={require('../../assets/images/stiker.png')}
+            <JellySticker
               style={styles.sticker}
-              contentFit="contain"
+              accessibilityLabel={pick('Stiker Selamatkan Makanan', 'Save Food sticker')}
             />
           </View>
         </View>
@@ -701,8 +702,8 @@ export function Dashboard() {
           {profile.role === 'provider' ? (
             <>
               <View style={styles.heroMetricLeft}>
-                <View style={styles.heroMetricIcon}>
-                  <Ionicons name="sparkles" size={16} color="#FFEBB7" />
+                <View style={styles.heroMetricCoin}>
+                  <Coin3D size={34} interactive />
                 </View>
                 <View>
                   <Text style={styles.heroMetricLabel}>
@@ -1231,6 +1232,12 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: 12,
     backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroMetricCoin: {
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },

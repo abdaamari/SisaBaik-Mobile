@@ -8,6 +8,7 @@ import { Freshness } from '@/components/freshness';
 import { Chip, SearchField, TextField } from '@/components/form';
 import { Pagination } from '@/components/pagination';
 import { PickupMap } from '@/components/pickup-map';
+import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { pickImage, uploadImage } from '@/lib/images';
 import { useLoad } from '@/hooks/use-load';
@@ -973,14 +974,15 @@ function DonationsList({ status }: { status?: string }) {
                 const tone = STATUS_TONE[donation.status];
                 return (
                   <Card key={donation.id} style={styles.donationCard}>
-                    <Pressable
+                    <SpringPressable
                       onPress={() => router.push(`/provider/donation/${donation.id}`)}
-                      accessibilityRole="button"
+                      haptic
+                      scaleTo={0.98}
                       accessibilityLabel={pick(
                         `Lihat detail donasi ${donation.food_name}`,
                         `View donation details for ${donation.food_name}`
                       )}
-                      style={({ pressed }) => [styles.cardTopRow, { opacity: pressed ? 0.78 : 1 }]}
+                      style={styles.cardTopRow}
                     >
                       {donation.image_url ? (
                         <Image
@@ -1029,7 +1031,7 @@ function DonationsList({ status }: { status?: string }) {
                           </Text>
                         </View>
                       </View>
-                    </Pressable>
+                    </SpringPressable>
 
                     {donation.status === 'available' ? (
                       <View style={[styles.cardFooter, { borderTopColor: theme.border }]}>

@@ -19,6 +19,7 @@ import { Chip as FilterChip, SearchField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
 import { Pagination } from '@/components/pagination';
 import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
@@ -458,10 +459,11 @@ export default function PartnerDonations() {
               : null;
           return (
             <Card key={donation.id} style={styles.donationCard}>
-              <Pressable
-                style={({ pressed }) => [styles.cardTopRow, { opacity: pressed ? 0.78 : 1 }]}
+              <SpringPressable
+                style={styles.cardTopRow}
+                scaleTo={0.98}
+                haptic
                 onPress={() => router.push(`/partner/donation/${donation.id}`)}
-                accessibilityRole="button"
               >
                 {donation.image_url ? (
                   <Image
@@ -519,7 +521,7 @@ export default function PartnerDonations() {
                     </Text>
                   </View>
                 </View>
-              </Pressable>
+              </SpringPressable>
 
               <View style={[styles.cardFooter, { borderTopColor: theme.border }]}>
                 <Freshness expiry={donation.expiry_time} />

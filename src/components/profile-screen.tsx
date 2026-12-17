@@ -6,6 +6,7 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
+import { Coin3D } from './coin-3d';
 import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -149,9 +150,7 @@ export function ProfileScreen() {
           {profile.role === 'provider' ? (
             <>
               <View style={styles.heroStripLeft}>
-                <View style={styles.heroStripIcon}>
-                  <Ionicons name="sparkles" size={16} color="#FFEBB7" />
-                </View>
+                <Coin3D size={34} interactive />
                 <View>
                   <Text style={styles.heroStripLabel}>
                     {pick('Saldo poin kebaikan', 'Goodness points balance')}
