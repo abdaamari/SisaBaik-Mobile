@@ -32,7 +32,7 @@ type SvgGlyphProps = {
 };
 
 function TabSvgGlyph({ name, color, accentFill, focused, size }: SvgGlyphProps) {
-  const strokeWidth = focused ? 2.1 : 1.8;
+  const strokeWidth = focused ? 2.2 : 2;
   const fill = focused ? accentFill : 'none';
 
   switch (name) {
@@ -62,7 +62,7 @@ function TabSvgGlyph({ name, color, accentFill, focused, size }: SvgGlyphProps) 
         <BrandMark
           size={size}
           color={color}
-          heartColor={focused ? accentFill : '#FFFFFF'}
+          heartColor={focused ? '#FFFFFF' : '#185DDC'}
         />
       );
 
@@ -298,7 +298,7 @@ export function AnimatedTabIcon({
         <TabSvgGlyph
           name={name}
           color={color}
-          accentFill={theme.secondary}
+          accentFill="#DCEBFF"
           focused={focused}
           size={Math.min(size, 23)}
         />

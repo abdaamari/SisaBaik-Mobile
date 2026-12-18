@@ -8,7 +8,8 @@ import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Coin3D } from './coin-3d';
 import { HeroCard, HeroGlassStrip } from './hero-card';
 import { VerifiedBadge } from './verified-badge';
-import { fontFamily, jakartaFont, Spacing, Theme } from '@/constants/theme';
+import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import {
@@ -18,6 +19,7 @@ import {
   useLanguage,
   type Language,
 } from '@/lib/i18n';
+import { useNotifications } from '@/lib/notifications';
 import { useThemePreference, type ThemePreference } from '@/lib/theme-preference';
 import { Screen } from './screen';
 import { SpringPressable } from './spring-pressable';
@@ -26,12 +28,16 @@ type DetailRowItem = {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
+  bg: ThemeColor;
+  ink: ThemeColor;
 };
 
 export function ProfileScreen() {
   const theme = useTheme();
+  const isDark = useColorScheme() === 'dark';
   const router = useRouter();
   const { profile, session, signOut } = useAuth();
+  const { unreadCount } = useNotifications();
   const { preference, setPreference } = useThemePreference();
   const { lang, setLang, pick } = useLanguage();
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
@@ -62,31 +68,66 @@ export function ProfileScreen() {
       icon: 'at-outline',
       label: 'Username',
       value: profile.username ? `@${profile.username}` : pick('Belum diatur', 'Not set'),
+      bg: 'secondary',
+      ink: 'primary',
     },
-    { icon: 'business-outline', label: pick('Organisasi', 'Organization'), value: profile.organization_name },
+    {
+      icon: 'business-outline',
+      label: pick('Organisasi', 'Organization'),
+      value: profile.organization_name,
+      bg: 'freshSoft',
+      ink: 'freshInk',
+    },
     ...(profile.organization_type
       ? [
           {
             icon: 'pricetag-outline' as const,
             label: pick('Jenis organisasi', 'Organization type'),
             value: orgTypeLabel(profile.organization_type, lang),
+            bg: 'freshSoft' as ThemeColor,
+            ink: 'freshInk' as ThemeColor,
           },
         ]
       : []),
-    { icon: 'mail-outline', label: 'Email', value: session?.user.email ?? '-' },
+    {
+      icon: 'mail-outline',
+      label: 'Email',
+      value: session?.user.email ?? '-',
+      bg: 'secondary',
+      ink: 'primary',
+    },
     ...(profile.phone
-      ? [{ icon: 'call-outline' as const, label: pick('Telepon', 'Phone'), value: profile.phone }]
+      ? [
+          {
+            icon: 'call-outline' as const,
+            label: pick('Telepon', 'Phone'),
+            value: profile.phone,
+            bg: 'soonSoft' as ThemeColor,
+            ink: 'soonInk' as ThemeColor,
+          },
+        ]
       : []),
     ...(profile.address
-      ? [{ icon: 'location-outline' as const, label: pick('Alamat', 'Address'), value: profile.address }]
+      ? [
+          {
+            icon: 'location-outline' as const,
+            label: pick('Alamat', 'Address'),
+            value: profile.address,
+            bg: 'soonSoft' as ThemeColor,
+            ink: 'soonInk' as ThemeColor,
+          },
+        ]
       : []),
   ];
 
+  const cardSurface = [
+    styles.surfaceCard,
+    isDark ? styles.surfaceShadowDark : styles.surfaceShadowLight,
+    { backgroundColor: theme.card, borderColor: theme.border },
+  ];
+
   return (
-    <Screen
-      title={pick('Profil saya', 'My profile')}
-      description={pick('Kelola informasi akun dan organisasi Anda.', 'Manage your account and organization details.')}
-    >
+    <Screen title={pick('Profil saya', 'My profile')}>
       {/* Hero Profile Card */}
       <HeroCard>
         <View style={styles.identityRow}>
@@ -118,6 +159,17 @@ export function ProfileScreen() {
               </Text>
             ) : null}
           </View>
+
+          <SpringPressable
+            onPress={() => router.push('/edit-profile')}
+            scaleTo={0.9}
+            haptic="selection"
+            accessibilityRole="button"
+            accessibilityLabel={pick('Edit profil', 'Edit profile')}
+            style={styles.heroEditBtn}
+          >
+            <Ionicons name="pencil" size={16} color="#FFFFFF" />
+          </SpringPressable>
         </View>
 
         <HeroGlassStrip>
@@ -194,16 +246,76 @@ export function ProfileScreen() {
         </HeroGlassStrip>
       </HeroCard>
 
+      {/* Quick Shortcuts Row */}
+      <View style={styles.shortcutsRow}>
+        <SpringPressable
+          onPress={() => router.push('/leaderboard')}
+          scaleTo={0.96}
+          haptic="selection"
+          accessibilityRole="button"
+          style={[styles.shortcutCard, cardSurface]}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: theme.soonSoft }]}>
+            <Ionicons name="trophy" size={18} color={theme.soonInk} />
+          </View>
+          <View style={styles.shortcutCopy}>
+            <Text style={[styles.shortcutTitle, { color: theme.text }]} numberOfLines={1}>
+              {pick('Pahlawan Pangan', 'Food Heroes')}
+            </Text>
+            <Text style={[styles.shortcutSub, { color: theme.textSecondary }]} numberOfLines={1}>
+              {pick('Lihat podium', 'View podium')}
+            </Text>
+          </View>
+        </SpringPressable>
+
+        <SpringPressable
+          onPress={() => router.push('/notifications')}
+          scaleTo={0.96}
+          haptic="selection"
+          accessibilityRole="button"
+          style={[styles.shortcutCard, cardSurface]}
+        >
+          <View style={[styles.shortcutIcon, { backgroundColor: theme.secondary }]}>
+            <Ionicons name="notifications" size={18} color={theme.primary} />
+            {unreadCount > 0 ? (
+              <View style={[styles.shortcutBadge, { backgroundColor: theme.destructive }]}>
+                <Text style={styles.shortcutBadgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.shortcutCopy}>
+            <Text style={[styles.shortcutTitle, { color: theme.text }]} numberOfLines={1}>
+              {pick('Notifikasi', 'Notifications')}
+            </Text>
+            <Text style={[styles.shortcutSub, { color: theme.textSecondary }]} numberOfLines={1}>
+              {unreadCount > 0
+                ? pick(`${unreadCount} belum dibaca`, `${unreadCount} unread`)
+                : pick('Semua terbaca', 'All caught up')}
+            </Text>
+          </View>
+        </SpringPressable>
+      </View>
+
       {/* Account & Organization Details */}
-      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
-        {pick('Informasi akun', 'Account details')}
-      </Text>
-      <View
-        style={[
-          styles.infoCard,
-          { backgroundColor: theme.card, borderColor: theme.border },
-        ]}
-      >
+      <View style={styles.sectionHeaderRow}>
+        <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
+          {pick('Informasi akun', 'Account details')}
+        </Text>
+        <SpringPressable
+          onPress={() => router.push('/edit-profile')}
+          scaleTo={0.94}
+          accessibilityRole="button"
+          style={[styles.sectionEditPill, { backgroundColor: theme.secondary }]}
+        >
+          <Ionicons name="create-outline" size={13} color={theme.primary} />
+          <Text style={[styles.sectionEditText, { color: theme.primary }]}>
+            {pick('Ubah', 'Edit')}
+          </Text>
+        </SpringPressable>
+      </View>
+      <View style={[styles.infoCard, cardSurface]}>
         {details.map((item, index) => (
           <View
             key={item.icon}
@@ -212,8 +324,8 @@ export function ProfileScreen() {
               index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
             ]}
           >
-            <View style={[styles.detailIcon, { backgroundColor: theme.secondary }]}>
-              <Ionicons name={item.icon} size={18} color={theme.primary} />
+            <View style={[styles.detailIcon, { backgroundColor: theme[item.bg] }]}>
+              <Ionicons name={item.icon} size={17} color={theme[item.ink]} />
             </View>
             <View style={styles.detailText}>
               <Text style={[styles.detailLabel, { color: theme.textSecondary }]}>{item.label}</Text>
@@ -223,111 +335,105 @@ export function ProfileScreen() {
         ))}
       </View>
 
-      {/* Appearance / Theme Switcher */}
+      {/* Unified App Preferences Card */}
       <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
-        {pick('Tampilan Aplikasi', 'App Appearance')}
+        {pick('Preferensi aplikasi', 'App preferences')}
       </Text>
-      <View style={[styles.themeCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <View style={[styles.themeSegment, { backgroundColor: theme.muted, borderColor: theme.border }]}>
-          {(
-            [
-              { value: 'system', icon: 'phone-portrait-outline' },
-              { value: 'light', icon: 'sunny-outline' },
-              { value: 'dark', icon: 'moon-outline' },
-            ] as { value: ThemePreference; icon: keyof typeof Ionicons.glyphMap }[]
-          ).map((option) => {
-            const active = preference === option.value;
-            return (
-              <SpringPressable
-                key={option.value}
-                onPress={() => setPreference(option.value)}
-                scaleTo={0.94}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: active, checked: active }}
-                style={[
-                  styles.themeOption,
-                  active && [styles.themeOptionActive, { backgroundColor: theme.card }],
-                ]}
-              >
-                <Ionicons
-                  name={option.icon}
-                  size={16}
-                  color={active ? theme.primary : theme.textSecondary}
-                />
-                <Text
+      <View style={[styles.prefsCard, cardSurface]}>
+        <View style={styles.prefBlock}>
+          <View style={styles.prefHeader}>
+            <Ionicons name="contrast-outline" size={15} color={theme.textSecondary} />
+            <Text style={[styles.prefLabel, { color: theme.textSecondary }]}>
+              {pick('Tampilan', 'Appearance')}
+            </Text>
+          </View>
+          <View style={[styles.themeSegment, { backgroundColor: theme.muted }]}>
+            {(
+              [
+                { value: 'system', icon: 'phone-portrait-outline' },
+                { value: 'light', icon: 'sunny-outline' },
+                { value: 'dark', icon: 'moon-outline' },
+              ] as { value: ThemePreference; icon: keyof typeof Ionicons.glyphMap }[]
+            ).map((option) => {
+              const active = preference === option.value;
+              return (
+                <SpringPressable
+                  key={option.value}
+                  onPress={() => setPreference(option.value)}
+                  scaleTo={0.94}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, checked: active }}
                   style={[
-                    styles.themeOptionText,
-                    { color: active ? theme.primary : theme.textSecondary },
+                    styles.themeOption,
+                    active && [styles.themeOptionActive, { backgroundColor: theme.card }],
                   ]}
                 >
-                  {themeLabel(option.value, lang)}
-                </Text>
-              </SpringPressable>
-            );
-          })}
+                  <Ionicons
+                    name={option.icon}
+                    size={15}
+                    color={active ? theme.primary : theme.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.themeOptionText,
+                      { color: active ? theme.primary : theme.textSecondary },
+                    ]}
+                  >
+                    {themeLabel(option.value, lang)}
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={[styles.prefDivider, { backgroundColor: theme.border }]} />
+
+        <View style={styles.prefBlock}>
+          <View style={styles.prefHeader}>
+            <Ionicons name="language-outline" size={15} color={theme.textSecondary} />
+            <Text style={[styles.prefLabel, { color: theme.textSecondary }]}>
+              {pick('Bahasa', 'Language')}
+            </Text>
+          </View>
+          <View style={[styles.themeSegment, { backgroundColor: theme.muted }]}>
+            {(
+              [
+                { value: 'id', label: 'Indonesia' },
+                { value: 'en', label: 'English' },
+              ] as { value: Language; label: string }[]
+            ).map((option) => {
+              const active = lang === option.value;
+              return (
+                <SpringPressable
+                  key={option.value}
+                  onPress={() => setLang(option.value)}
+                  scaleTo={0.94}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, checked: active }}
+                  style={[
+                    styles.themeOption,
+                    active && [styles.themeOptionActive, { backgroundColor: theme.card }],
+                  ]}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.themeOptionText,
+                      { color: active ? theme.primary : theme.textSecondary },
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </SpringPressable>
+              );
+            })}
+          </View>
         </View>
       </View>
 
-      {/* Language Switcher */}
-      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.text }]}>
-        {pick('Bahasa Aplikasi', 'App Language')}
-      </Text>
-      <View style={[styles.themeCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-        <View style={[styles.themeSegment, { backgroundColor: theme.muted, borderColor: theme.border }]}>
-          {(
-            [
-              { value: 'id', label: 'Bahasa Indonesia' },
-              { value: 'en', label: 'English' },
-            ] as { value: Language; label: string }[]
-          ).map((option) => {
-            const active = lang === option.value;
-            return (
-              <SpringPressable
-                key={option.value}
-                onPress={() => setLang(option.value)}
-                scaleTo={0.94}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: active, checked: active }}
-                style={[
-                  styles.themeOption,
-                  active && [styles.themeOptionActive, { backgroundColor: theme.card }],
-                ]}
-              >
-                <Ionicons
-                  name="language-outline"
-                  size={16}
-                  color={active ? theme.primary : theme.textSecondary}
-                />
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.themeOptionText,
-                    { color: active ? theme.primary : theme.textSecondary },
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </SpringPressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Actions */}
+      {/* Sign Out & Version */}
       <View style={styles.actionsGroup}>
-        <SpringPressable
-          onPress={() => router.push('/edit-profile')}
-          scaleTo={0.97}
-          haptic="impact"
-          accessibilityRole="button"
-          style={[styles.primaryAction, { backgroundColor: theme.primary }]}
-        >
-          <Ionicons name="create-outline" size={19} color={theme.primaryForeground} />
-          <Text style={[styles.primaryActionLabel, { color: theme.primaryForeground }]}>
-            {pick('Edit profil', 'Edit profile')}
-          </Text>
-        </SpringPressable>
-
         <SpringPressable
           onPress={() => setConfirmingSignOut(true)}
           scaleTo={0.97}
@@ -345,6 +451,9 @@ export function ProfileScreen() {
             {pick('Keluar dari akun', 'Sign out')}
           </Text>
         </SpringPressable>
+        <Text style={[styles.versionCaption, { color: theme.textSecondary }]}>
+          SisaBaik Mobile · v1.0.0
+        </Text>
       </View>
 
       <ConfirmSheet
@@ -492,55 +601,169 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
   },
 
-  sectionTitle: {
-    fontFamily: jakartaFont('extrabold'),
-    fontSize: 18,
-    letterSpacing: -0.4,
-    marginTop: 4,
+  heroEditBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.34)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  infoCard: {
+  surfaceCard: {
     borderRadius: Theme.radiusXL,
     borderWidth: 1,
-    paddingHorizontal: 16,
-    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
   },
-  detailRow: {
+  surfaceShadowLight: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#10347A',
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 2 },
+      default: { boxShadow: '0 4px 14px rgba(16, 52, 122, 0.05)' },
+    }),
+  },
+  surfaceShadowDark: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOpacity: 0.26,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 4px 14px rgba(0, 0, 0, 0.26)' },
+    }),
+  },
+  shortcutsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  shortcutCard: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 13,
-    paddingVertical: 14,
+    gap: 10,
+    padding: 13,
   },
-  detailIcon: {
+  shortcutIcon: {
     width: 38,
     height: 38,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  shortcutBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shortcutBadgeText: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 9.5,
+  },
+  shortcutCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  shortcutTitle: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 13.5,
+  },
+  shortcutSub: {
+    fontFamily,
+    fontSize: 11.5,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  sectionEditPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  sectionEditText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 12,
+  },
+  sectionTitle: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 17,
+    letterSpacing: -0.35,
+    marginTop: 4,
+  },
+  infoCard: {
+    paddingHorizontal: 15,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12.5,
+  },
+  detailIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   detailText: {
     flex: 1,
-    gap: 2,
+    gap: 1.5,
   },
   detailLabel: {
     fontFamily,
-    fontSize: 12.5,
+    fontSize: 12,
   },
   detailValue: {
     fontFamily: jakartaFont('semibold'),
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14.5,
+    lineHeight: 20,
   },
-  themeCard: {
-    borderRadius: Theme.radiusXL,
-    borderWidth: 1,
-    padding: 10,
-    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
+  prefsCard: {
+    padding: 14,
+    gap: 12,
+  },
+  prefBlock: {
+    gap: 8,
+  },
+  prefHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  prefLabel: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 12.5,
+  },
+  prefDivider: {
+    height: StyleSheet.hairlineWidth,
   },
   themeSegment: {
     flexDirection: 'row',
     padding: 4,
     borderRadius: 14,
-    borderWidth: 1,
     gap: 4,
   },
   themeOption: {
@@ -549,7 +772,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
+    paddingVertical: 9.5,
     borderRadius: 10,
   },
   themeOptionActive: {
@@ -573,19 +796,6 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 2,
   },
-  primaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 16,
-    paddingVertical: 15,
-    paddingHorizontal: Spacing.three,
-  },
-  primaryActionLabel: {
-    fontFamily: jakartaFont('bold'),
-    fontSize: 15.5,
-  },
   signOutButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -599,5 +809,12 @@ const styles = StyleSheet.create({
   signOutLabel: {
     fontFamily: jakartaFont('bold'),
     fontSize: 15,
+  },
+  versionCaption: {
+    fontFamily,
+    fontSize: 11.5,
+    textAlign: 'center',
+    opacity: 0.65,
+    marginTop: 2,
   },
 });

@@ -21,6 +21,7 @@ import { RewardsSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
@@ -67,6 +68,7 @@ const REDEEM_STATUS_TONE: Record<
 
 export default function ProviderRewards() {
   const theme = useTheme();
+  const isDark = useColorScheme() === 'dark';
   const { lang, locale, pick } = useLanguage();
   const toast = useToast();
   const { session, refreshProfile } = useAuth();
@@ -281,14 +283,12 @@ export default function ProviderRewards() {
             ),
           };
 
+  const cardShadow = isDark ? styles.cardShadowDark : styles.cardShadowLight;
+
   return (
     <View style={{ flex: 1 }}>
     <Screen
       title={pick('Hadiah & Poin', 'Rewards & Points')}
-      description={pick(
-        'Kumpulkan poin dari setiap donasi dan tukarkan dengan hadiah menarik.',
-        'Earn points from every donation and redeem them for rewards.'
-      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
       list={{
         data: activeRows,
@@ -303,7 +303,7 @@ export default function ProviderRewards() {
             const missingPoints = Math.max(0, reward.points_cost - points);
 
             return (
-              <Card key={reward.id} style={styles.rewardCard}>
+              <Card key={reward.id} style={[styles.rewardCard, cardShadow]}>
                 <View style={styles.rewardMediaWrap}>
                   {reward.image_url ? (
                     <Image
@@ -318,6 +318,15 @@ export default function ProviderRewards() {
                       <Ionicons name="gift" size={38} color={theme.primary} />
                     </View>
                   )}
+
+                  {affordable && !outOfStock ? (
+                    <View style={[styles.readyFloatingPill, { backgroundColor: theme.fresh }]}>
+                      <Ionicons name="sparkles" size={11} color="#FFFFFF" />
+                      <Text style={styles.readyFloatingText}>
+                        {pick('Siap ditukar', 'Ready')}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   <View style={styles.costFloatingPill}>
                     <Coin3D size={16} />
@@ -439,7 +448,8 @@ export default function ProviderRewards() {
             const item = row.redemption;
             const statusTone = REDEEM_STATUS_TONE[item.status];
             return (
-              <Card key={item.id} style={styles.ledgerCard}>
+              <Card key={item.id} style={[styles.ledgerCard, cardShadow]}>
+                <View style={[styles.ledgerAccentBar, { backgroundColor: theme[statusTone.dot] }]} />
                 <View style={styles.row}>
                   <View style={[styles.ledgerIcon, { backgroundColor: theme[statusTone.bg] }]}>
                     <Ionicons name="gift-outline" size={20} color={theme[statusTone.ink]} />
@@ -470,7 +480,13 @@ export default function ProviderRewards() {
           const { tx } = row;
           const isEarned = tx.type === 'earned';
           return (
-            <Card key={tx.id} style={styles.ledgerCard}>
+            <Card key={tx.id} style={[styles.ledgerCard, cardShadow]}>
+              <View
+                style={[
+                  styles.ledgerAccentBar,
+                  { backgroundColor: isEarned ? theme.fresh : theme.urgent },
+                ]}
+              />
               <View style={styles.row}>
                 <View
                   style={[
@@ -493,14 +509,21 @@ export default function ProviderRewards() {
                     {formatDate(tx.created_at)}
                   </Text>
                 </View>
-                <Text
+                <View
                   style={[
-                    styles.amount,
-                    { color: isEarned ? theme.freshInk : theme.urgentInk },
+                    styles.amountPill,
+                    { backgroundColor: isEarned ? theme.freshSoft : theme.urgentSoft },
                   ]}
                 >
-                  {isEarned ? '+' : '-'}{tx.amount.toLocaleString(locale)}
-                </Text>
+                  <Text
+                    style={[
+                      styles.amount,
+                      { color: isEarned ? theme.freshInk : theme.urgentInk },
+                    ]}
+                  >
+                    {isEarned ? '+' : '-'}{tx.amount.toLocaleString(locale)}
+                  </Text>
+                </View>
               </View>
             </Card>
           );
@@ -579,7 +602,7 @@ export default function ProviderRewards() {
           </HeroCard>
 
           {/* Segmented Tab Switcher */}
-          <View style={[styles.segmentBar, { backgroundColor: theme.muted, borderColor: theme.border }]}>
+          <View style={[styles.segmentBar, { backgroundColor: theme.muted }]}>
             {(
               [
                 { key: 'catalog', label: pick('Katalog', 'Catalog'), count: data.rewardCount },
@@ -801,7 +824,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 4,
     borderRadius: 16,
-    borderWidth: 1,
     gap: 4,
   },
   segmentItem: {
@@ -947,9 +969,60 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
   },
 
+  cardShadowLight: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#10347A',
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 2 },
+      default: { boxShadow: '0 4px 14px rgba(16, 52, 122, 0.05)' },
+    }),
+  },
+  cardShadowDark: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOpacity: 0.26,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 4px 14px rgba(0, 0, 0, 0.26)' },
+    }),
+  },
+  readyFloatingPill: {
+    position: 'absolute',
+    left: 10,
+    top: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  readyFloatingText: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 11,
+  },
   /* Ledger Cards (Redemptions & History) */
   ledgerCard: {
     padding: 14,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  ledgerAccentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 12,
+    bottom: 12,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
   },
   row: {
     flexDirection: 'row',
@@ -999,9 +1072,14 @@ const styles = StyleSheet.create({
     fontFamily: jakartaFont('bold'),
     fontSize: 11.5,
   },
+  amountPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
   amount: {
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 16,
+    fontSize: 14,
   },
 
   /* Empty State */

@@ -123,3 +123,20 @@ export async function cancelPickupReminder(orderId: string): Promise<void> {
     // Ignore if notification was already fired or permissions unavailable.
   }
 }
+
+/**
+ * Cancel all scheduled local reminders and clear delivered notifications
+ * when signing out or switching accounts on the same device.
+ */
+export async function clearDeviceNotifications(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const Notifications = await import('expo-notifications');
+    await Promise.allSettled([
+      Notifications.cancelAllScheduledNotificationsAsync(),
+      Notifications.dismissAllNotificationsAsync(),
+    ]);
+  } catch {
+    // Ignore if notifications module is unavailable.
+  }
+}

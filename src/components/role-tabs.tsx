@@ -23,6 +23,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+
 import { AnimatedTabIcon, type TabIconName } from '@/components/tab-icons';
 import { jakartaFont } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -161,7 +163,7 @@ function FloatingTabItem({
             {
               color,
               fontFamily: focused ? jakartaFont('bold') : jakartaFont('semibold'),
-              opacity: focused ? 1 : 0.85,
+              opacity: 1,
             },
           ]}
         >
@@ -179,7 +181,6 @@ export function FloatingGlassTabBar({
   navigateToTab,
   insets,
 }: BottomTabBarProps) {
-  const theme = useTheme();
   const scheme = useColorScheme();
   const isDark = scheme === 'dark';
   const reducedMotion = useReducedMotion();
@@ -285,29 +286,18 @@ export function FloatingGlassTabBar({
     }
   };
 
-  const capsuleFallbackStyle = isDark
-    ? {
-        backgroundColor: Platform.OS === 'web' ? 'rgba(15, 20, 30, 0.82)' : 'rgba(18, 23, 34, 0.94)',
-        borderColor: 'rgba(255, 255, 255, 0.11)',
-      }
-    : {
-        backgroundColor: Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.94)',
-        borderColor: 'rgba(24, 93, 220, 0.14)',
-      };
+  const capsuleBlue = isDark ? '#143F9E' : '#1551CC';
+  const capsuleGlassStyle = {
+    backgroundColor: liquidGlass
+      ? 'rgba(8, 30, 88, 0.28)'
+      : isDark
+        ? 'rgba(9, 30, 84, 0.88)'
+        : 'rgba(13, 52, 138, 0.86)',
+  };
 
-  const activePillStyle = isDark
-    ? {
-        backgroundColor: liquidGlass ? 'rgba(79, 140, 255, 0.22)' : 'rgba(79, 140, 255, 0.16)',
-        borderColor: 'rgba(147, 197, 253, 0.24)',
-      }
-    : {
-        backgroundColor: liquidGlass ? 'rgba(24, 93, 220, 0.13)' : theme.secondary,
-        borderColor: 'rgba(24, 93, 220, 0.14)',
-      };
-
-  const specularRimColor = isDark
-    ? 'rgba(255, 255, 255, 0.14)'
-    : 'rgba(255, 255, 255, 0.85)';
+  const activePillStyle = {
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+  };
 
   return (
     <Animated.View
@@ -328,30 +318,56 @@ export function FloatingGlassTabBar({
         <View
           style={[
             styles.capsule,
-            !liquidGlass && capsuleFallbackStyle,
+            capsuleGlassStyle,
             Platform.OS === 'web' && !liquidGlass ? styles.webBlur : null,
-            liquidGlass && {
-              borderColor: isDark
-                ? 'rgba(255, 255, 255, 0.15)'
-                : 'rgba(255, 255, 255, 0.65)',
-            },
           ]}
         >
           {liquidGlass ? (
             <GlassView
-              glassEffectStyle="regular"
+              glassEffectStyle="clear"
               isInteractive
-              colorScheme={isDark ? 'dark' : 'light'}
-              tintColor={isDark ? 'rgba(12, 16, 24, 0.42)' : 'rgba(255, 255, 255, 0.38)'}
+              colorScheme="dark"
+              tintColor={isDark ? 'rgba(9, 30, 86, 0.72)' : 'rgba(13, 52, 138, 0.72)'}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
           ) : null}
 
-          <View
+          <Svg
             pointerEvents="none"
-            style={[styles.specularRim, { backgroundColor: specularRimColor }]}
-          />
+            width="100%"
+            height="100%"
+            viewBox="0 0 360 64"
+            preserveAspectRatio="none"
+            style={StyleSheet.absoluteFill}
+          >
+            <Defs>
+              <LinearGradient id="tabGlassDepth" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor="#3B82F6" stopOpacity={liquidGlass ? 0.24 : 0.34} />
+                <Stop offset="48%" stopColor="#1449B8" stopOpacity={liquidGlass ? 0.12 : 0.18} />
+                <Stop offset="100%" stopColor="#061844" stopOpacity={liquidGlass ? 0.42 : 0.52} />
+              </LinearGradient>
+              <LinearGradient id="tabGlassSheen" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.36} />
+                <Stop offset="42%" stopColor="#BFDBFE" stopOpacity={0.1} />
+                <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+              <LinearGradient id="tabGlassTopRim" x1="0" y1="0" x2="1" y2="0">
+                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.04} />
+                <Stop offset="28%" stopColor="#FFFFFF" stopOpacity={0.58} />
+                <Stop offset="72%" stopColor="#DBEAFE" stopOpacity={0.46} />
+                <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.04} />
+              </LinearGradient>
+              <LinearGradient id="tabGlassBottomGlow" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor="#041030" stopOpacity={0} />
+                <Stop offset="100%" stopColor="#041030" stopOpacity={0.38} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width={360} height={64} fill="url(#tabGlassDepth)" />
+            <Path d="M0 0 H235 C190 25, 108 38, 0 43 Z" fill="url(#tabGlassSheen)" />
+            <Rect x={0} y={0} width={360} height={1.4} fill="url(#tabGlassTopRim)" />
+            <Rect x={0} y={48} width={360} height={16} fill="url(#tabGlassBottomGlow)" />
+          </Svg>
 
           <View
             role="tablist"
@@ -403,11 +419,11 @@ export function FloatingGlassTabBar({
                   key={route.key}
                   label={label}
                   focused={focused}
-                  activeColor={theme.primary}
-                  inactiveColor={theme.textSecondary}
+                  activeColor={capsuleBlue}
+                  inactiveColor="#EBF2FF"
                   badge={options.tabBarBadge}
-                  badgeBg={theme.destructive}
-                  badgeColor={theme.primaryForeground}
+                  badgeBg="#FF5A47"
+                  badgeColor="#FFFFFF"
                   accessibilityLabel={options.tabBarAccessibilityLabel}
                   testID={options.tabBarButtonTestID}
                   renderIcon={options.tabBarIcon}
@@ -472,16 +488,16 @@ const styles = StyleSheet.create({
   capsuleShadowLight: {
     ...Platform.select({
       ios: {
-        shadowColor: '#0E2447',
-        shadowOpacity: 0.14,
-        shadowRadius: 20,
+        shadowColor: '#071D54',
+        shadowOpacity: 0.34,
+        shadowRadius: 22,
         shadowOffset: { width: 0, height: 10 },
       },
       android: {
-        elevation: 14,
+        elevation: 16,
       },
       default: {
-        boxShadow: '0 10px 30px rgba(14, 36, 71, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.7)',
+        boxShadow: '0 14px 32px rgba(7, 29, 84, 0.32)',
       },
     }),
   },
@@ -504,19 +520,11 @@ const styles = StyleSheet.create({
   capsule: {
     height: CAPSULE_HEIGHT,
     borderRadius: 32,
-    borderWidth: 1,
     overflow: 'hidden',
     justifyContent: 'center',
   },
   webBlur: {
-    backdropFilter: 'blur(20px) saturate(180%)',
-  },
-  specularRim: {
-    position: 'absolute',
-    top: 0,
-    left: 24,
-    right: 24,
-    height: StyleSheet.hairlineWidth,
+    backdropFilter: 'blur(22px) saturate(180%)',
   },
   tabRow: {
     flex: 1,
@@ -529,7 +537,6 @@ const styles = StyleSheet.create({
     top: PILL_INSET_Y,
     bottom: PILL_INSET_Y,
     borderRadius: 27,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   tabItem: {
     flex: 1,

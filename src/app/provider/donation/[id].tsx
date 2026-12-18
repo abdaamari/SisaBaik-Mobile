@@ -7,6 +7,8 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -83,6 +85,7 @@ export default function ProviderDonationDetail() {
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [expiryDetailOpen, setExpiryDetailOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editName, setEditName] = useState('');
@@ -94,19 +97,38 @@ export default function ProviderDonationDetail() {
   const [editExpiry, setEditExpiry] = useState<Date>(() => new Date());
   const refreshReviews = useRef<() => Promise<void>>(null);
 
-  const dateTimeFormat = useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale, {
+  const { dateTimeFormat, shortDateFormat, timeFormat, fullDateFormat } = useMemo(
+    () => ({
+      dateTimeFormat: new Intl.DateTimeFormat(locale, {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
       }),
+      shortDateFormat: new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        month: 'short',
+      }),
+      timeFormat: new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      fullDateFormat: new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }),
+    }),
     [locale]
   );
 
   const formatDateTime = (value: string) => dateTimeFormat.format(new Date(value));
+  const formatShortExpiry = (value: string) => {
+    const d = new Date(value);
+    return `${shortDateFormat.format(d)} · ${timeFormat.format(d)}`;
+  };
 
   const { data: detail, loading, refreshing, error: loadError, refresh: load } = useLoad(
     useCallback(
@@ -603,20 +625,94 @@ export default function ProviderDonationDetail() {
             </Text>
           </View>
         </View>
-        <View style={[styles.quickMetaBox, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <SpringPressable
+          onPress={() => setExpiryDetailOpen(true)}
+          scaleTo={0.97}
+          haptic
+          accessibilityRole="button"
+          accessibilityLabel={pick(
+            `Layak sampai ${formatShortExpiry(donation.expiry_time)}. Ketuk untuk detail`,
+            `Best before ${formatShortExpiry(donation.expiry_time)}. Tap for details`
+          )}
+          style={[styles.quickMetaBox, { backgroundColor: theme.card, borderColor: theme.border }]}
+        >
           <View style={[styles.quickMetaIcon, { backgroundColor: theme.soonSoft }]}>
             <Ionicons name="time-outline" size={16} color={theme.soonInk} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.infoLabel, { color: theme.textSecondary }]} numberOfLines={1}>
-              {pick('Layak sampai', 'Best before')}
+            <View style={styles.expiryLabelRow}>
+              <Text style={[styles.infoLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+                {pick('Layak sampai', 'Best before')}
+              </Text>
+              <Ionicons name="chevron-forward" size={12} color={theme.textSecondary} />
+            </View>
+            <Text style={[styles.quickMetaValue, { color: theme.text }]} numberOfLines={2}>
+              {formatShortExpiry(donation.expiry_time)}
             </Text>
-            <Text style={[styles.quickMetaValue, { color: theme.text }]} numberOfLines={1}>
-              {formatDateTime(donation.expiry_time)}
+          </View>
+        </SpringPressable>
+      </View>
+
+      <Modal
+        visible={expiryDetailOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setExpiryDetailOpen(false)}
+      >
+        <View style={styles.passBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setExpiryDetailOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel={pick('Tutup detail batas konsumsi', 'Close best-before details')}
+          />
+          <View style={[styles.passSheet, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={styles.passTopBar}>
+              <View style={styles.passBrandRow}>
+                <View style={[styles.quickMetaIcon, { backgroundColor: theme.soonSoft }]}>
+                  <Ionicons name="time-outline" size={18} color={theme.soonInk} />
+                </View>
+                <Text style={[styles.expiryModalTitle, { color: theme.text }]}>
+                  {pick('Batas Konsumsi', 'Best Before')}
+                </Text>
+              </View>
+              <SpringPressable
+                onPress={() => setExpiryDetailOpen(false)}
+                scaleTo={0.88}
+                accessibilityRole="button"
+                accessibilityLabel={pick('Tutup', 'Close')}
+                style={[styles.passCloseBtn, { backgroundColor: theme.muted }]}
+              >
+                <Ionicons name="close" size={18} color={theme.text} />
+              </SpringPressable>
+            </View>
+
+            <View style={[styles.expiryInfoPanel, { backgroundColor: theme.muted }]}>
+              <Text style={[styles.expiryFullDate, { color: theme.text }]}>
+                {fullDateFormat.format(new Date(donation.expiry_time))}
+              </Text>
+              <View style={styles.expiryClockRow}>
+                <Ionicons name="alarm-outline" size={18} color={theme.primary} />
+                <Text style={[styles.expiryClockText, { color: theme.primary }]}>
+                  {pick('Pukul', 'At')} {timeFormat.format(new Date(donation.expiry_time))}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ alignItems: 'flex-start' }}>
+              <Freshness expiry={donation.expiry_time} />
+            </View>
+
+            <Text style={[styles.passFooterNote, { color: theme.textSecondary }]}>
+              {pick(
+                'Pastikan penjemputan dan penyaluran selesai sebelum waktu di atas agar kualitas makanan tetap aman dikonsumsi.',
+                'Please complete pickup and distribution before the time above so the food remains fresh and safe.'
+              )}
             </Text>
           </View>
         </View>
-      </View>
+      </Modal>
 
       {/* Freshness + Details Card */}
       <Card style={styles.detailCard}>
@@ -1042,6 +1138,44 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17.5,
   },
+  passBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 12, 24, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  passSheet: {
+    width: '100%',
+    maxWidth: 400,
+    borderRadius: 28,
+    borderWidth: 1,
+    padding: 20,
+    gap: 16,
+  },
+  passTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  passBrandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  passCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passFooterNote: {
+    fontFamily,
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
   floatingMetaPill: {
     position: 'absolute',
     left: 12,
@@ -1063,5 +1197,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   quickMetaIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  quickMetaValue: { fontFamily: jakartaFont('extrabold'), fontSize: 13.5, marginTop: 1 },
+  quickMetaValue: { fontFamily: jakartaFont('extrabold'), fontSize: 13.5, marginTop: 1, lineHeight: 18 },
+  expiryLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  expiryModalTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 17 },
+  expiryInfoPanel: { borderRadius: 16, padding: 14, gap: 6 },
+  expiryFullDate: { fontFamily: jakartaFont('bold'), fontSize: 15.5, lineHeight: 22 },
+  expiryClockRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  expiryClockText: { fontFamily: jakartaFont('extrabold'), fontSize: 18 },
 });

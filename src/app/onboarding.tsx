@@ -37,7 +37,7 @@ import { markOnboardingSeen } from '@/lib/onboarding';
 import { useThemePreference, type ThemePreference } from '@/lib/theme-preference';
 
 type Slide = {
-  id: 'save' | 'pickup' | 'impact' | 'preferences';
+  id: 'save' | 'pickup' | 'impact' | 'sdg' | 'preferences';
   badge: string;
   badgeIcon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -508,6 +508,63 @@ function SlideArtwork({ id }: { id: Slide['id'] }) {
     );
   }
 
+  if (id === 'sdg') {
+    const sdgItems = [
+      {
+        num: '2',
+        color: '#DDA63A',
+        icon: 'restaurant' as const,
+        title: pick('Tanpa Kelaparan', 'Zero Hunger'),
+        desc: pick('Salurkan makanan layak ke yang membutuhkan', 'Deliver good food to people in need'),
+      },
+      {
+        num: '12',
+        color: '#BF8B2E',
+        icon: 'sync' as const,
+        title: pick('Konsumsi Bertanggung Jawab', 'Responsible Consumption'),
+        desc: pick('Target 12.3: kurangi limbah pangan', 'Target 12.3: halve food waste'),
+      },
+      {
+        num: '13',
+        color: '#3F7E44',
+        icon: 'earth' as const,
+        title: pick('Penanganan Perubahan Iklim', 'Climate Action'),
+        desc: pick('Cegah emisi metana dari sampah makanan', 'Prevent methane from wasted food'),
+      },
+    ];
+
+    return (
+      <View style={styles.artStage}>
+        <Svg width={270} height={240} viewBox="0 0 270 240" style={StyleSheet.absoluteFill}>
+          <Circle cx={135} cy={122} r={98} fill={theme.freshSoft} />
+          <Circle cx={48} cy={56} r={18} fill={theme.accent} />
+          <Circle cx={224} cy={190} r={22} fill={theme.secondary} />
+        </Svg>
+
+        <View style={[styles.mockCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <View style={styles.sdgList}>
+            {sdgItems.map((item) => (
+              <View key={item.num} style={[styles.sdgRow, { backgroundColor: theme.muted }]}>
+                <View style={[styles.sdgBadgeBox, { backgroundColor: item.color }]}>
+                  <Text style={styles.sdgBadgeNum}>{item.num}</Text>
+                  <Ionicons name={item.icon} size={11} color="#FFFFFF" />
+                </View>
+                <View style={styles.sdgCopy}>
+                  <Text style={[styles.sdgTitle, { color: theme.text }]} numberOfLines={1}>
+                    SDG {item.num} · {item.title}
+                  </Text>
+                  <Text style={[styles.sdgDesc, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {item.desc}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.artStage}>
       <Svg width={270} height={240} viewBox="0 0 270 240" style={StyleSheet.absoluteFill}>
@@ -589,6 +646,16 @@ export default function Onboarding() {
         body: pick(
           'Setiap donasi yang tersalurkan memberi poin kebaikan yang bisa ditukar hadiah sekaligus mencegah emisi CO₂ dari sampah makanan.',
           'Every delivered donation earns points redeemable for rewards while preventing CO₂ emissions from food waste.'
+        ),
+      },
+      {
+        id: 'sdg',
+        badge: pick('Dukung SDG PBB', 'UN SDGs Alignment'),
+        badgeIcon: 'globe-outline',
+        title: pick('Beraksi untuk SDG 2, 12 & 13.', 'Acting on SDG 2, 12 & 13.'),
+        body: pick(
+          'SisaBaik berkontribusi langsung pada Tujuan Pembangunan Berkelanjutan PBB: mengakhiri kelaparan, menekan limbah pangan, dan menjaga iklim bumi.',
+          'SisaBaik directly supports UN Sustainable Development Goals: ending hunger, cutting food waste, and protecting our climate.'
         ),
       },
       {
@@ -979,5 +1046,42 @@ const styles = StyleSheet.create({
   loginLinkText: {
     fontFamily,
     fontSize: 14.5,
+  },
+  sdgList: {
+    gap: 8,
+  },
+  sdgRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: 14,
+  },
+  sdgBadgeBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  sdgBadgeNum: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 12,
+    lineHeight: 13,
+  },
+  sdgCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  sdgTitle: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 12.5,
+  },
+  sdgDesc: {
+    fontFamily,
+    fontSize: 11,
   },
 });

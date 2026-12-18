@@ -17,8 +17,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { accountStyles } from '@/components/account-header';
 import { AppBackground } from '@/components/app-background';
 import { Chip, TextField } from '@/components/form';
+import { HeroCard } from '@/components/hero-card';
 import { SpringPressable } from '@/components/spring-pressable';
+import { useToast } from '@/components/toast';
 import { jakartaFont, Spacing, Theme } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { validUsername } from '@/lib/feature-rules';
@@ -41,6 +44,8 @@ export default function EditProfile() {
 
 function ProfileEditor() {
   const theme = useTheme();
+  const isDark = useColorScheme() === 'dark';
+  const toast = useToast();
   const router = useRouter();
   const { status, profile, session, refreshProfile } = useAuth();
   const { lang, pick } = useLanguage();
@@ -148,6 +153,10 @@ function ProfileEditor() {
           pick('Tampilan profil akan diperbarui saat dimuat ulang.', 'Your profile view will update when reloaded.')
         )
       );
+      toast.show({
+        title: pick('Profil diperbarui', 'Profile updated'),
+        tone: 'success',
+      });
       router.back();
     } catch (nextError) {
       if (uploadedPath) await supabase.storage.from(IMAGE_BUCKET).remove([uploadedPath]);
@@ -159,6 +168,27 @@ function ProfileEditor() {
       setSaving(false);
     }
   };
+
+  const handlePickPhoto = async () => {
+    try {
+      const image = await pickImage();
+      if (image) {
+        setPhoto(image);
+        setRemovePhoto(false);
+      }
+    } catch (cause) {
+      Alert.alert(
+        pick('Foto tidak dapat dipilih', 'Unable to select photo'),
+        cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
+      );
+    }
+  };
+
+  const cardSurface = [
+    styles.sectionCard,
+    isDark ? styles.cardShadowDark : styles.cardShadowLight,
+    { backgroundColor: theme.card, borderColor: theme.border },
+  ];
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
@@ -180,74 +210,86 @@ function ProfileEditor() {
             </View>
           </View>
 
-          {/* Avatar Card */}
-          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <View style={styles.avatarSection}>
-              <View style={[styles.avatarRing, { borderColor: theme.secondary }]}>
-                {previewUri ? (
-                  <Image
-                    source={{ uri: previewUri }}
-                    contentFit="cover"
-                    style={styles.avatar}
-                    accessibilityLabel={pick('Foto profil', 'Profile photo')}
-                  />
-                ) : (
-                  <View style={[styles.avatarFallback, { backgroundColor: theme.primary }]}>
-                    <Text style={[styles.initial, { color: theme.primaryForeground }]}>{initial}</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.avatarActions}>
-                <SpringPressable
-                  accessibilityRole="button"
-                  scaleTo={0.94}
-                  onPress={async () => {
-                    try {
-                      const image = await pickImage();
-                      if (image) {
-                        setPhoto(image);
-                        setRemovePhoto(false);
-                      }
-                    } catch (cause) {
-                      Alert.alert(
-                        pick('Foto tidak dapat dipilih', 'Unable to select photo'),
-                        cause instanceof Error ? cause.message : pick('Coba lagi.', 'Please try again.')
-                      );
-                    }
-                  }}
-                  style={[styles.avatarBtn, { backgroundColor: theme.secondary }]}
-                >
-                  <Ionicons name="camera-outline" size={16} color={theme.primary} />
-                  <Text style={[styles.avatarBtnText, { color: theme.primary }]}>
-                    {previewUri ? pick('Ganti foto', 'Change photo') : pick('Pilih foto', 'Choose photo')}
-                  </Text>
-                </SpringPressable>
+          {/* Hero Avatar Preview Card */}
+          <HeroCard>
+            <View style={styles.heroAvatarRow}>
+              <SpringPressable
+                onPress={handlePickPhoto}
+                scaleTo={0.94}
+                accessibilityRole="button"
+                accessibilityLabel={pick('Ganti foto profil', 'Change profile photo')}
+                style={styles.avatarTapWrap}
+              >
+                <View style={styles.avatarRing}>
+                  {previewUri ? (
+                    <Image
+                      source={{ uri: previewUri }}
+                      contentFit="cover"
+                      style={styles.avatar}
+                      accessibilityLabel={pick('Foto profil', 'Profile photo')}
+                    />
+                  ) : (
+                    <View style={styles.avatarFallback}>
+                      <Text style={styles.initial}>{initial}</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.avatarCameraBadge}>
+                  <Ionicons name="camera" size={13} color="#1449B8" />
+                </View>
+              </SpringPressable>
 
-                {previewUri ? (
+              <View style={styles.heroPreviewCopy}>
+                <Text style={styles.heroPreviewName} numberOfLines={1}>
+                  {fullName.trim() || organizationName.trim() || pick('Pengguna', 'User')}
+                </Text>
+                <Text style={styles.heroPreviewHandle} numberOfLines={1}>
+                  {username.trim() ? `@${username.trim().toLowerCase()}` : pick('Atur username Anda', 'Set your username')}
+                </Text>
+                <View style={styles.avatarActions}>
                   <SpringPressable
                     accessibilityRole="button"
                     scaleTo={0.94}
-                    onPress={() => {
-                      setPhoto(null);
-                      setRemovePhoto(true);
-                    }}
-                    style={[styles.avatarBtn, { backgroundColor: theme.destructiveSoft }]}
+                    onPress={handlePickPhoto}
+                    style={styles.heroPhotoBtnPrimary}
                   >
-                    <Ionicons name="trash-outline" size={16} color={theme.destructiveInk} />
-                    <Text style={[styles.avatarBtnText, { color: theme.destructiveInk }]}>
-                      {pick('Hapus', 'Remove')}
+                    <Ionicons name="images-outline" size={14} color="#1449B8" />
+                    <Text style={styles.heroPhotoBtnPrimaryText}>
+                      {previewUri ? pick('Ganti foto', 'Change photo') : pick('Pilih foto', 'Choose photo')}
                     </Text>
                   </SpringPressable>
-                ) : null}
+
+                  {previewUri ? (
+                    <SpringPressable
+                      accessibilityRole="button"
+                      scaleTo={0.94}
+                      onPress={() => {
+                        setPhoto(null);
+                        setRemovePhoto(true);
+                      }}
+                      style={styles.heroPhotoBtnDanger}
+                    >
+                      <Ionicons name="trash-outline" size={14} color="#FFFFFF" />
+                      <Text style={styles.heroPhotoBtnDangerText}>
+                        {pick('Hapus', 'Remove')}
+                      </Text>
+                    </SpringPressable>
+                  ) : null}
+                </View>
               </View>
             </View>
-          </View>
+          </HeroCard>
 
           {/* Identity Card */}
-          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-              {pick('IDENTITAS AKUN', 'ACCOUNT IDENTITY')}
-            </Text>
+          <View style={cardSurface}>
+            <View style={styles.sectionHeader}>
+              <View style={[styles.sectionIcon, { backgroundColor: theme.secondary }]}>
+                <Ionicons name="person-outline" size={16} color={theme.primary} />
+              </View>
+              <Text style={[styles.sectionHeading, { color: theme.text }]}>
+                {pick('Identitas akun', 'Account identity')}
+              </Text>
+            </View>
             <TextField
               label="Username"
               value={username}
@@ -266,10 +308,15 @@ function ProfileEditor() {
           </View>
 
           {/* Organization & Contact Card */}
-          <View style={[styles.sectionCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-              {pick('ORGANISASI & KONTAK', 'ORGANIZATION & CONTACT')}
-            </Text>
+          <View style={cardSurface}>
+            <View style={styles.sectionHeader}>
+              <View style={[styles.sectionIcon, { backgroundColor: theme.freshSoft }]}>
+                <Ionicons name="business-outline" size={16} color={theme.freshInk} />
+              </View>
+              <Text style={[styles.sectionHeading, { color: theme.text }]}>
+                {pick('Organisasi & kontak', 'Organization & contact')}
+              </Text>
+            </View>
             <TextField
               label={pick('Nama organisasi', 'Organization name')}
               value={organizationName}
@@ -377,60 +424,156 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 14,
-    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
   },
-  sectionLabel: {
-    fontFamily: jakartaFont('extrabold'),
-    fontSize: 11,
-    letterSpacing: 0.7,
+  cardShadowLight: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#10347A',
+        shadowOpacity: 0.06,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 2 },
+      default: { boxShadow: '0 4px 14px rgba(16, 52, 122, 0.05)' },
+    }),
   },
-  avatarSection: {
+  cardShadowDark: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOpacity: 0.26,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 4px 14px rgba(0, 0, 0, 0.26)' },
+    }),
+  },
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 9,
+    marginBottom: 2,
   },
-  avatarRing: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
-    borderWidth: 3,
+  sectionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
+  },
+  sectionHeading: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 15.5,
+    letterSpacing: -0.2,
+  },
+  heroAvatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatarTapWrap: {
+    position: 'relative',
+  },
+  avatarRing: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    padding: 3,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
   },
   avatarFallback: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   initial: {
+    color: '#FFFFFF',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 30,
+    fontSize: 28,
+  },
+  avatarCameraBadge: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0A2463',
+        shadowOpacity: 0.25,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 2px 6px rgba(10, 36, 99, 0.25)' },
+    }),
+  },
+  heroPreviewCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  heroPreviewName: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 18,
+    letterSpacing: -0.35,
+  },
+  heroPreviewHandle: {
+    color: 'rgba(255, 255, 255, 0.82)',
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 12.5,
   },
   avatarActions: {
-    flex: 1,
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    marginTop: 6,
   },
-  avatarBtn: {
+  heroPhotoBtnPrimary: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderRadius: 12,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
   },
-  avatarBtnText: {
+  heroPhotoBtnPrimaryText: {
+    color: '#1449B8',
     fontFamily: jakartaFont('bold'),
-    fontSize: 13.5,
+    fontSize: 12,
+  },
+  heroPhotoBtnDanger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(248, 113, 113, 0.28)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(254, 202, 202, 0.5)',
+  },
+  heroPhotoBtnDangerText: {
+    color: '#FFFFFF',
+    fontFamily: jakartaFont('bold'),
+    fontSize: 12,
   },
   field: { gap: Spacing.two },
   label: { fontFamily: jakartaFont('bold'), fontSize: 14 },

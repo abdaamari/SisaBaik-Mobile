@@ -13,6 +13,7 @@ import {
   LayoutAnimation,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -190,7 +191,10 @@ function formatThreadPreview(preview: ThreadPreview | undefined, userId: string,
     const caption = cleaned === '📷' ? '' : cleaned;
     return prefix + (caption ? `📷 ${caption}` : lang === 'en' ? '📷 Photo' : '📷 Foto');
   }
-  return prefix + (cleaned || (lang === 'en' ? 'No messages yet' : 'Belum ada pesan'));
+  if (!cleaned) {
+    return prefix + (lang === 'en' ? '🚫 This message was deleted' : '🚫 Pesan ini telah dihapus');
+  }
+  return prefix + cleaned;
 }
 
 export function ChatInbox({ role }: { role: ChatRole }) {
@@ -250,6 +254,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   const sendLock = useRef(false);
   const pendingSeq = useRef(0);
   const skipAnimIds = useRef(new Set<string>());
+  const stableKeys = useRef(new Map<string, string>());
   const [loadError, setLoadError] = useState<string | null>(null);
   const { typing, update: updateTyping, stop: stopTyping } = useChatTyping(activeThreadId);
   const unreadByThread = useMemo(() => {
@@ -485,6 +490,23 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           }
         });
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages', filter: `thread_id=eq.${activeThreadId}` }, (payload) => {
+        const updated = payload.new as Message;
+        if (!active || currentThread.current !== updated.thread_id) return;
+        setMessages((current) => current.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+        setPreviews((current) => {
+          const existing = current[updated.thread_id];
+          if (!existing || existing.created_at !== updated.created_at) return current;
+          return {
+            ...current,
+            [updated.thread_id]: {
+              ...existing,
+              body: updated.body,
+              image_url: updated.image_url ?? null,
+            },
+          };
+        });
+      })
       .subscribe(status => { if (active && status === 'SUBSCRIBED') void loadThreads(); });
     return () => {
       active = false;
@@ -603,6 +625,23 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
         }
       })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages', filter: `thread_id=eq.${activeThreadId}` }, (payload) => {
+        const updated = payload.new as Message;
+        if (!active || currentThread.current !== updated.thread_id) return;
+        setMessages((current) => current.map((m) => (m.id === updated.id ? { ...m, ...updated } : m)));
+        setPreviews((current) => {
+          const existing = current[updated.thread_id];
+          if (!existing || existing.created_at !== updated.created_at) return current;
+          return {
+            ...current,
+            [updated.thread_id]: {
+              ...existing,
+              body: updated.body,
+              image_url: updated.image_url ?? null,
+            },
+          };
+        });
+      })
       .subscribe(status => {
         if (status === 'SUBSCRIBED') void initial.then(() => {
           if (active) void loadMessages(activeThreadId);
@@ -645,9 +684,80 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     setLightbox({ uri, caption });
   }, []);
 
-  const send = async () => {
-    const body = draft.trim();
-    const photo = pendingPhoto;
+  const handleDeleteMessage = useCallback(
+    async (target: Message) => {
+      if (!userId || target.sender_id !== userId || target.id.startsWith('pending:') || target.deleted_at) {
+        return;
+      }
+      const deletedAt = new Date().toISOString();
+      const snapshot = target;
+      hapticImpact();
+      setMessages((current) =>
+        current.map((m) =>
+          m.id === target.id
+            ? { ...m, body: '', image_url: null, deleted_at: deletedAt }
+            : m
+        )
+      );
+      setPreviews((current) => {
+        const existing = current[target.thread_id];
+        if (!existing || existing.created_at !== target.created_at) return current;
+        return {
+          ...current,
+          [target.thread_id]: { ...existing, body: '', image_url: null },
+        };
+      });
+      const { error } = await supabase.rpc('delete_chat_message', {
+        p_message_id: target.id,
+      } as never);
+      if (error) {
+        setMessages((current) => current.map((m) => (m.id === snapshot.id ? snapshot : m)));
+        Alert.alert(
+          pick('Gagal menghapus pesan', 'Could not delete message'),
+          error.message
+        );
+        return;
+      }
+      toast.show({
+        title: pick('Pesan dihapus', 'Message deleted'),
+        tone: 'info',
+      });
+    },
+    [userId, pick, toast]
+  );
+
+  const handleMessageLongPress = useCallback(
+    (message: Message, copyPayload: string) => {
+      if (message.deleted_at) return;
+      hapticImpact();
+      const canDelete = message.sender_id === userId && !message.id.startsWith('pending:');
+      if (!canDelete) {
+        void handleCopyMessage(copyPayload);
+        return;
+      }
+      Alert.alert(
+        pick('Opsi pesan', 'Message options'),
+        undefined,
+        [
+          {
+            text: pick('Salin / Bagikan', 'Copy / Share'),
+            onPress: () => void handleCopyMessage(copyPayload),
+          },
+          {
+            text: pick('Hapus pesan', 'Delete message'),
+            style: 'destructive',
+            onPress: () => void handleDeleteMessage(message),
+          },
+          { text: pick('Batal', 'Cancel'), style: 'cancel' },
+        ]
+      );
+    },
+    [userId, pick, handleCopyMessage, handleDeleteMessage]
+  );
+
+  const send = async (overrideBody?: string) => {
+    const body = (overrideBody ?? draft).trim();
+    const photo = overrideBody !== undefined ? null : pendingPhoto;
     if ((!body && !photo) || !activeThreadId || !userId || sendLock.current) return;
     if (body.length > 2000) {
       Alert.alert(
@@ -678,9 +788,11 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       },
     ]);
     requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }));
-    editDraft('');
-    setPendingPhoto(null);
-    setSelection({ start: 0, end: 0 });
+    if (overrideBody === undefined) {
+      editDraft('');
+      setPendingPhoto(null);
+      setSelection({ start: 0, end: 0 });
+    }
     let uploaded: { path: string; url: string } | null = null;
     try {
       if (photo) {
@@ -696,6 +808,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
       if (error) throw error;
       if (!data) throw new Error(pick('Server belum mengonfirmasi pesan.', 'Server has not confirmed the message.'));
       skipAnimIds.current.add(data as string);
+      stableKeys.current.set(data as string, pendingId);
       const confirmedUrl = uploaded?.url ?? null;
       if (currentThread.current === threadId) {
         setMessages(current => current.some(m => m.id === data)
@@ -766,6 +879,43 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     ? profileDisplayName(activeOther, threadFallbackName(activeThread, role, lang))
     : '';
   const activeMeta = activeThread ? threadContextLabel(activeThread, role, lang) : '';
+  const quickReplies =
+    !activeThread || activeThread.kind !== 'donation' || role === 'admin'
+      ? []
+      : role === 'partner'
+        ? lang === 'en'
+          ? [
+              'On my way to pick up 🚚',
+              'Arrived at the location 📍',
+              'Could you share the 4-digit code?',
+              'Thank you so much! 🙏',
+            ]
+          : [
+              'Otw jemput ya 🚚',
+              'Sudah sampai lokasi 📍',
+              'Boleh minta kode 4 digitnya?',
+              'Terima kasih banyak! 🙏',
+            ]
+        : lang === 'en'
+          ? [
+              'Food is ready for pickup 🍱',
+              'Please head straight to the location 📍',
+              'Handed over ✅',
+              'Thank you for helping! 🙏',
+            ]
+          : [
+              'Makanan sudah siap diambil 🍱',
+              'Silakan langsung ke lokasi 📍',
+              'Sudah saya serahkan ya ✅',
+              'Terima kasih sudah membantu! 🙏',
+            ];
+  const showQuickReplies =
+    quickReplies.length > 0 &&
+    !draft.trim() &&
+    !pendingPhoto &&
+    !attachOpen &&
+    !emojiOpen &&
+    !sending;
 
   const roomView = activeThread ? (
       <Animated.View
@@ -864,6 +1014,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 ref={listRef}
                 data={invertedMessages}
                 inverted
+                keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                 onScroll={({ nativeEvent: e }) => {
                   const offsetY = e.contentOffset.y;
@@ -872,7 +1023,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                   setShowScrollToLatest((prev) => (prev === shouldShow ? prev : shouldShow));
                 }}
                 scrollEventThrottle={64}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(item) => stableKeys.current.get(item.id) ?? item.id}
                 contentContainerStyle={[styles.messages, styles.messagesInverted]}
                 maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
                 ListFooterComponent={olderBefore ? (
@@ -912,7 +1063,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                       }
                       timeLabel={formatters.clock.format(new Date(item.created_at))}
                       animate={!skipAnimIds.current.has(item.id)}
-                      onLongPress={handleCopyMessage}
+                      onLongPress={(payload) => handleMessageLongPress(item, payload)}
                       onOpenImage={handleOpenImage}
                     />
                   );
@@ -1045,6 +1196,13 @@ export function ChatInbox({ role }: { role: ChatRole }) {
               },
             ]}
           >
+            {quickReplies.length > 0 ? (
+              <QuickReplyBar
+                replies={quickReplies}
+                visible={showQuickReplies}
+                onSelect={(reply) => void send(reply)}
+              />
+            ) : null}
             <View style={styles.composerOuter}>
               <View
                 style={[
@@ -1108,7 +1266,6 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                     setComposerFocused(false);
                     stopTyping();
                   }}
-                  editable={!sending}
                   maxLength={2000}
                   placeholder={
                     pendingPhoto
@@ -1135,7 +1292,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 />
               </View>
               <AnimatedSendButton
-                onPress={send}
+                onPress={() => void send()}
                 sending={sending}
                 disabled={sending || (draft.trim() === '' && !pendingPhoto)}
               />
@@ -1377,6 +1534,76 @@ export function ChatInbox({ role }: { role: ChatRole }) {
     </View>
   );
 }
+
+const QuickReplyBar = memo(function QuickReplyBar({
+  replies,
+  visible,
+  onSelect,
+}: {
+  replies: string[];
+  visible: boolean;
+  onSelect: (reply: string) => void;
+}) {
+  const theme = useTheme();
+  const { pick } = useLanguage();
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(visible ? 1 : 0);
+
+  useEffect(() => {
+    const target = visible ? 1 : 0;
+    progress.set(
+      reducedMotion
+        ? target
+        : withTiming(target, {
+            duration: 210,
+            easing: Easing.out(Easing.cubic),
+          })
+    );
+  }, [visible, reducedMotion, progress]);
+
+  const barStyle = useAnimatedStyle(() => {
+    const p = progress.get();
+    return {
+      height: p * 44,
+      opacity: p,
+      transform: [{ translateY: (1 - p) * 6 }],
+    };
+  });
+
+  return (
+    <Animated.View
+      pointerEvents={visible ? 'auto' : 'none'}
+      style={[styles.quickReplyStripWrap, barStyle]}
+    >
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.quickReplyStrip}
+      >
+        {replies.map((reply) => (
+          <SpringPressable
+            key={reply}
+            scaleTo={0.94}
+            accessibilityRole="button"
+            accessibilityLabel={pick(`Kirim cepat: ${reply}`, `Quick send: ${reply}`)}
+            onPress={() => onSelect(reply)}
+            style={[
+              styles.quickReplyChip,
+              {
+                backgroundColor: theme.muted,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <Ionicons name="flash" size={12} color={theme.primary} />
+            <Text style={[styles.quickReplyText, { color: theme.text }]}>{reply}</Text>
+          </SpringPressable>
+        ))}
+      </ScrollView>
+    </Animated.View>
+  );
+});
 
 function HeaderSearchToggle({ active, onPress }: { active: boolean; onPress: () => void }) {
   const theme = useTheme();
@@ -1841,28 +2068,43 @@ const MessageBubble = memo(function MessageBubble({
   const { pick } = useLanguage();
   const reducedMotion = useReducedMotion();
   const isPending = message.id.startsWith('pending:');
-  const hasImage = !!message.image_url;
-  const captionText = hasImage && message.body.trim() === '📷' ? '' : message.body;
+  const isDeleted = Boolean(message.deleted_at) || (!message.image_url && !message.body.trim() && !isPending);
+  const hasImage = !isDeleted && !!message.image_url;
+  const captionText = isDeleted ? '' : hasImage && message.body.trim() === '📷' ? '' : message.body;
   const isPhotoOnly = hasImage && !captionText;
   const shouldAnimate = animate && !reducedMotion;
 
-  const enterOpacity = useSharedValue(shouldAnimate ? 0 : 1);
-  const enterY = useSharedValue(shouldAnimate ? 10 : 0);
+  const isShortSingleLine =
+    !hasImage && !captionText.includes('\n') && captionText.length <= 22;
+
+  const enterProgress = useSharedValue(shouldAnimate ? 0 : 1);
 
   useEffect(() => {
     if (!shouldAnimate) {
-      enterOpacity.set(1);
-      enterY.set(0);
+      enterProgress.set(1);
       return;
     }
-    enterOpacity.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) }));
-    enterY.set(withTiming(0, { duration: 240, easing: Easing.out(Easing.cubic) }));
-  }, [shouldAnimate, enterOpacity, enterY]);
+    enterProgress.set(
+      withSpring(1, {
+        damping: 20,
+        stiffness: 290,
+        mass: 0.82,
+      })
+    );
+  }, [shouldAnimate, enterProgress]);
 
-  const bubbleAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: enterOpacity.get(),
-    transform: [{ translateY: enterY.get() }],
-  }));
+  const bubbleAnimatedStyle = useAnimatedStyle(() => {
+    const p = enterProgress.get();
+    const inv = 1 - p;
+    return {
+      opacity: Math.min(1, p * 1.45),
+      transform: [
+        { translateY: inv * (mine ? 18 : 12) },
+        { translateX: inv * (mine ? 14 : -10) },
+        { scale: 0.91 + p * 0.09 },
+      ],
+    };
+  });
 
   const copyPayload = captionText || message.image_url || message.body;
 
@@ -1873,14 +2115,16 @@ const MessageBubble = memo(function MessageBubble({
           ? () => onOpenImage(message.image_url!, captionText || sender)
           : undefined
       }
-      onLongPress={() => onLongPress(copyPayload)}
+      onLongPress={isDeleted ? undefined : () => onLongPress(copyPayload)}
       delayLongPress={320}
       accessibilityHint={
-        hasImage
-          ? pick('Ketuk untuk memperbesar foto, tekan lama untuk membagikan', 'Tap to zoom photo, long press to share')
-          : pick('Tekan lama untuk menyalin atau membagikan pesan', 'Long press to copy or share message')
+        isDeleted
+          ? undefined
+          : hasImage
+            ? pick('Ketuk untuk memperbesar foto, tekan lama untuk membagikan', 'Tap to zoom photo, long press to share')
+            : pick('Tekan lama untuk menyalin atau menghapus pesan', 'Long press to copy or delete message')
       }
-      style={({ pressed }) => [mine ? styles.bubbleMinePress : styles.bubbleOtherPress, pressed ? { opacity: 0.9 } : null]}
+      style={({ pressed }) => [mine ? styles.bubbleMinePress : styles.bubbleOtherPress, pressed && !isDeleted ? { opacity: 0.9 } : null]}
     >
       <Animated.View
         style={[
@@ -1888,13 +2132,19 @@ const MessageBubble = memo(function MessageBubble({
           hasImage ? styles.bubbleWithImage : null,
           isPhotoOnly ? styles.bubblePhotoOnly : null,
           mine ? styles.bubbleMine : styles.bubbleOther,
-          isPhotoOnly
-            ? { backgroundColor: 'transparent', borderWidth: 0 }
-            : {
-                backgroundColor: mine ? theme.primary : theme.card,
+          isDeleted
+            ? {
+                backgroundColor: theme.muted,
                 borderColor: theme.border,
-                borderWidth: mine ? 0 : StyleSheet.hairlineWidth,
-              },
+                borderWidth: StyleSheet.hairlineWidth,
+              }
+            : isPhotoOnly
+              ? { backgroundColor: 'transparent', borderWidth: 0 }
+              : {
+                  backgroundColor: mine ? theme.primary : theme.card,
+                  borderColor: theme.border,
+                  borderWidth: mine ? 0 : StyleSheet.hairlineWidth,
+                },
           bubbleAnimatedStyle,
         ]}
       >
@@ -1910,6 +2160,18 @@ const MessageBubble = memo(function MessageBubble({
           >
             {sender}
           </Text>
+        ) : null}
+
+        {isDeleted ? (
+          <View style={styles.deletedBubbleRow}>
+            <Ionicons name="ban-outline" size={14} color={theme.textSecondary} />
+            <Text style={[styles.deletedBubbleText, { color: theme.textSecondary }]}>
+              {pick('Pesan ini telah dihapus', 'This message was deleted')}
+            </Text>
+            <Text style={[styles.bubbleTime, { color: theme.textSecondary, opacity: 0.72 }]}>
+              {timeLabel}
+            </Text>
+          </View>
         ) : null}
 
         {hasImage ? (
@@ -1937,11 +2199,16 @@ const MessageBubble = memo(function MessageBubble({
         ) : null}
 
         {captionText ? (
-          <View style={[styles.bubbleContentRow, hasImage ? styles.bubbleCaptionRow : null]}>
+          <View
+            style={[
+              isShortSingleLine ? styles.bubbleContentInline : styles.bubbleContentStack,
+              hasImage ? styles.bubbleCaptionRow : null,
+            ]}
+          >
             <Text selectable style={[styles.bubbleBody, { color: mine ? theme.primaryForeground : theme.text }]}>
               {captionText}
             </Text>
-            <View style={styles.bubbleMetaInline}>
+            <View style={[styles.bubbleMetaInline, !isShortSingleLine && styles.bubbleMetaStacked]}>
               <Text
                 style={[
                   styles.bubbleTime,
@@ -2267,16 +2534,21 @@ const styles = StyleSheet.create({
     marginBottom: 0,
   },
   bubbleMine: { alignSelf: 'flex-end', borderBottomRightRadius: 6 },
-  bubbleOther: { alignSelf: 'flex-start', maxWidth: '100%', borderBottomLeftRadius: 6 },
-  bubbleContentRow: {
+  bubbleOther: { alignSelf: 'flex-start', borderBottomLeftRadius: 6 },
+  bubbleContentInline: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'flex-end',
-    justifyContent: 'flex-end',
-    columnGap: 8,
-    rowGap: 2,
+    gap: 8,
   },
-  bubbleBody: { fontFamily, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+  bubbleContentStack: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 3,
+  },
+  bubbleMetaStacked: {
+    alignSelf: 'flex-end',
+  },
+  bubbleBody: { fontFamily, fontSize: 15, lineHeight: 21 },
   sender: { fontFamily: jakartaFont('bold'), fontSize: 11.5, marginBottom: 1 },
   unreadDivider: { fontFamily, fontSize: 12, textAlign: 'center', alignSelf: 'center', borderRadius: 12, overflow: 'hidden', paddingVertical: 6, paddingHorizontal: 14, marginVertical: 8 },
   dateSeparatorWrap: { alignItems: 'center', marginVertical: 8 },
@@ -2339,6 +2611,45 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 24 },
   bubbleMetaInline: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 1 },
   bubbleTime: { fontFamily, fontSize: 11, lineHeight: 16 },
+  deletedBubbleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  deletedBubbleText: {
+    fontFamily,
+    fontStyle: 'italic',
+    fontSize: 13.5,
+    lineHeight: 19,
+  },
+  quickReplyStripWrap: {
+    alignSelf: 'center',
+    maxWidth: MaxContentWidth,
+    width: '100%',
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+  },
+  quickReplyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingTop: 9,
+    paddingBottom: 1,
+  },
+  quickReplyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  quickReplyText: {
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 12.5,
+  },
   composerDock: {
     borderTopWidth: StyleSheet.hairlineWidth,
     ...Platform.select({

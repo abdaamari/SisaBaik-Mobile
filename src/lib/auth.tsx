@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Alert, AppState } from 'react-native';
 
+import { clearDeviceNotifications } from './pickup-reminders';
 import { supabase } from './supabase';
 
 export type Role = 'provider' | 'partner' | 'admin';
@@ -151,6 +152,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    try {
+      await supabase.rpc('set_push_token', { p_token: null } as never);
+    } catch {
+      // Best-effort token cleanup before ending session.
+    }
+    await clearDeviceNotifications();
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   }, []);

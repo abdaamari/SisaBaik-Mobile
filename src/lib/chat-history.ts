@@ -6,11 +6,12 @@ export type Message = {
   sender_id: string;
   body: string;
   image_url?: string | null;
+  deleted_at?: string | null;
   created_at: string;
 };
 
 const PAGE_SIZE = 50;
-const COLUMNS_WITH_IMAGE = 'id, thread_id, sender_id, body, image_url, created_at';
+const COLUMNS_WITH_IMAGE = 'id, thread_id, sender_id, body, image_url, deleted_at, created_at';
 const COLUMNS_LEGACY = 'id, thread_id, sender_id, body, created_at';
 
 export async function getChatHistory(

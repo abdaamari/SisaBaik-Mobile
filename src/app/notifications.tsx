@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { BrandMark } from '@/components/brand';
 import { Pagination } from '@/components/pagination';
@@ -9,12 +9,13 @@ import { Card, Screen } from '@/components/screen';
 import { NotificationListSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useLoad } from '@/hooks/use-load';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
 import { notificationDestination } from '@/lib/mobile-push';
-import { useNotifications, type Notification } from '@/lib/notifications';
+import { isNotificationForRole, useNotifications, type Notification } from '@/lib/notifications';
 import { supabase } from '@/lib/supabase';
 
 function notificationVisual(n: Notification): { icon: keyof typeof Ionicons.glyphMap; tone: 'primary' | 'fresh' | 'soon' } {
@@ -38,30 +39,57 @@ function notificationVisual(n: Notification): { icon: keyof typeof Ionicons.glyp
   return { icon: 'notifications-outline', tone: 'primary' };
 }
 
+type ListRow =
+  | { kind: 'header'; id: string; label: string; count: number }
+  | { kind: 'item'; id: string; notification: Notification };
+
+function dayBucket(iso: string): 'today' | 'yesterday' | 'earlier' {
+  const date = new Date(iso);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
+  const ts = date.getTime();
+  if (ts >= startOfToday) return 'today';
+  if (ts >= startOfYesterday) return 'yesterday';
+  return 'earlier';
+}
+
 export default function Notifications() {
   const { session, profile, status } = useAuth();
   const { markRead, unreadCount } = useNotifications();
   const { locale, pick } = useLanguage();
   const theme = useTheme();
+  const isDark = useColorScheme() === 'dark';
   const router = useRouter();
   const [page, setPage] = useState(1);
   const userId = session?.user.id;
+  const role = profile?.role;
+  const [loadedUserId, setLoadedUserId] = useState(userId);
+  if (loadedUserId !== userId) {
+    setLoadedUserId(userId);
+    setPage(1);
+  }
 
-  const dateTimeFormat = useMemo(
-    () =>
-      new Intl.DateTimeFormat(locale, {
+  const { dateTimeFormat, timeOnlyFormat } = useMemo(
+    () => ({
+      dateTimeFormat: new Intl.DateTimeFormat(locale, {
         day: 'numeric',
         month: 'short',
         hour: '2-digit',
         minute: '2-digit',
       }),
+      timeOnlyFormat: new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    }),
     [locale]
   );
 
   const { data, loading, refreshing, error, refresh } = useLoad(
     useCallback(
       async (signal: AbortSignal) => {
-        if (!userId) return { rows: [] as Notification[], total: 0 };
+        if (!userId || !role) return { rows: [] as Notification[], total: 0 };
         const result = await supabase
           .from('notifications')
           .select('*', { count: 'exact' })
@@ -71,14 +99,47 @@ export default function Notifications() {
           .range((page - 1) * 20, page * 20 - 1)
           .abortSignal(signal);
         if (result.error) throw new Error(result.error.message);
-        return { rows: result.data as Notification[], total: result.count ?? 0 };
+        const scoped = (result.data as Notification[]).filter((n) => isNotificationForRole(role, n));
+        return { rows: scoped, total: result.count ?? scoped.length };
       },
-      [page, userId]
+      [page, userId, role]
     ),
     { rows: [] as Notification[], total: 0 }
   );
 
   const pending = loading && !refreshing;
+  const groupedRows = useMemo<ListRow[]>(() => {
+    if (pending || error || !data.rows.length) return [];
+    const buckets: Record<'today' | 'yesterday' | 'earlier', Notification[]> = {
+      today: [],
+      yesterday: [],
+      earlier: [],
+    };
+    for (const row of data.rows) {
+      buckets[dayBucket(row.created_at)].push(row);
+    }
+    const order: { key: 'today' | 'yesterday' | 'earlier'; label: string }[] = [
+      { key: 'today', label: pick('Hari ini', 'Today') },
+      { key: 'yesterday', label: pick('Kemarin', 'Yesterday') },
+      { key: 'earlier', label: pick('Sebelumnya', 'Earlier') },
+    ];
+    const out: ListRow[] = [];
+    for (const section of order) {
+      const items = buckets[section.key];
+      if (!items.length) continue;
+      out.push({
+        kind: 'header',
+        id: `hdr:${section.key}`,
+        label: section.label,
+        count: items.length,
+      });
+      for (const n of items) {
+        out.push({ kind: 'item', id: n.id, notification: n });
+      }
+    }
+    return out;
+  }, [pending, error, data.rows, pick]);
+
   if (status === 'signedOut') return <Redirect href="/login" />;
   if (!profile) return null;
 
@@ -99,19 +160,27 @@ export default function Notifications() {
   return (
     <Screen
       title={pick('Notifikasi', 'Notifications')}
-      description={
-        unreadCount > 0
-          ? pick(
-              `${unreadCount} notifikasi belum dibaca.`,
-              `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}.`
-            )
-          : pick('Semua notifikasi sudah terbaca.', 'All notifications have been read.')
-      }
       back
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} />}
       list={{
-        data: pending || error ? [] : data.rows,
-        renderItem: ({ item: n }) => {
+        data: groupedRows,
+        renderItem: ({ item }) => {
+          if (item.kind === 'header') {
+            return (
+              <View style={styles.sectionHeaderRow}>
+                <Text style={[styles.sectionHeaderText, { color: theme.textSecondary }]}>
+                  {item.label}
+                </Text>
+                <View style={[styles.sectionCountPill, { backgroundColor: theme.muted }]}>
+                  <Text style={[styles.sectionCountText, { color: theme.textSecondary }]}>
+                    {item.count}
+                  </Text>
+                </View>
+              </View>
+            );
+          }
+
+          const n = item.notification;
           const visual = notificationVisual(n);
           const bg =
             visual.tone === 'fresh'
@@ -125,6 +194,10 @@ export default function Notifications() {
               : visual.tone === 'soon'
                 ? theme.soonInk
                 : theme.primary;
+          const isToday = dayBucket(n.created_at) === 'today';
+          const timeText = isToday
+            ? timeOnlyFormat.format(new Date(n.created_at))
+            : dateTimeFormat.format(new Date(n.created_at));
 
           return (
             <SpringPressable
@@ -135,9 +208,13 @@ export default function Notifications() {
               <Card
                 style={[
                   styles.notifCard,
-                  !n.read && { borderColor: theme.primary },
+                  isDark ? styles.cardShadowDark : styles.cardShadowLight,
+                  n.read && styles.notifCardRead,
                 ]}
               >
+                {!n.read ? (
+                  <View style={[styles.unreadBar, { backgroundColor: theme.primary }]} />
+                ) : null}
                 <View style={styles.row}>
                   <View style={[styles.iconBox, { backgroundColor: bg }]}>
                     {visual.icon === 'basket-outline' ? (
@@ -158,12 +235,16 @@ export default function Notifications() {
                       >
                         {n.title}
                       </Text>
-                      {!n.read ? <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} /> : null}
+                      <View style={styles.timeMeta}>
+                        <Text style={[styles.time, { color: !n.read ? theme.primary : theme.textSecondary }]}>
+                          {timeText}
+                        </Text>
+                        {!n.read ? <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} /> : null}
+                      </View>
                     </View>
-                    <Text style={[styles.message, { color: theme.textSecondary }]}>{n.message}</Text>
-                    <Text style={[styles.time, { color: theme.textSecondary }]}>
-                      {dateTimeFormat.format(new Date(n.created_at))}
-                    </Text>
+                    {n.message ? (
+                      <Text style={[styles.message, { color: theme.textSecondary }]}>{n.message}</Text>
+                    ) : null}
                   </View>
                 </View>
               </Card>
@@ -174,27 +255,35 @@ export default function Notifications() {
       }}
     >
       {data.total > 0 && unreadCount > 0 ? (
-        <SpringPressable
-          accessibilityRole="button"
-          scaleTo={0.94}
-          onPress={async () => {
-            try {
-              await markRead();
-              await refresh();
-            } catch {
-              Alert.alert(
-                pick('Gagal', 'Failed'),
-                pick('Notifikasi belum ditandai dibaca.', 'Notifications could not be marked as read.')
-              );
-            }
-          }}
-          style={[styles.markAllBtn, { backgroundColor: theme.secondary }]}
-        >
-          <Ionicons name="checkmark-done-outline" size={17} color={theme.primary} />
-          <Text style={[styles.markAllText, { color: theme.primary }]}>
-            {pick('Tandai semua dibaca', 'Mark all as read')}
-          </Text>
-        </SpringPressable>
+        <View style={styles.topActionRow}>
+          <View style={[styles.unreadSummaryPill, { backgroundColor: theme.secondary }]}>
+            <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} />
+            <Text style={[styles.unreadSummaryText, { color: theme.primary }]}>
+              {pick(`${unreadCount} belum dibaca`, `${unreadCount} unread`)}
+            </Text>
+          </View>
+          <SpringPressable
+            accessibilityRole="button"
+            scaleTo={0.94}
+            onPress={async () => {
+              try {
+                await markRead();
+                await refresh();
+              } catch {
+                Alert.alert(
+                  pick('Gagal', 'Failed'),
+                  pick('Notifikasi belum ditandai dibaca.', 'Notifications could not be marked as read.')
+                );
+              }
+            }}
+            style={[styles.markAllBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
+          >
+            <Ionicons name="checkmark-done-outline" size={16} color={theme.primary} />
+            <Text style={[styles.markAllText, { color: theme.primary }]}>
+              {pick('Tandai dibaca', 'Mark all read')}
+            </Text>
+          </SpringPressable>
+        </View>
       ) : null}
 
       {pending ? (
@@ -226,21 +315,100 @@ export default function Notifications() {
 }
 
 const styles = StyleSheet.create({
-  markAllBtn: {
-    alignSelf: 'flex-start',
+  topActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  unreadSummaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 999,
+  },
+  unreadSummaryText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 12.5,
+  },
+  markAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   markAllText: {
     fontFamily: jakartaFont('bold'),
-    fontSize: 13.5,
+    fontSize: 12.5,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 4,
+    paddingBottom: 2,
+    paddingHorizontal: 2,
+  },
+  sectionHeaderText: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 12.5,
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  sectionCountPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  sectionCountText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 11,
   },
   notifCard: {
     padding: 14,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  notifCardRead: {
+    opacity: 0.84,
+  },
+  cardShadowLight: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#10347A',
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 2 },
+      default: { boxShadow: '0 3px 12px rgba(16, 52, 122, 0.05)' },
+    }),
+  },
+  cardShadowDark: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOpacity: 0.25,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 3px 12px rgba(0, 0, 0, 0.25)' },
+    }),
+  },
+  unreadBar: {
+    position: 'absolute',
+    left: 0,
+    top: 12,
+    bottom: 12,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
   },
   row: {
     flexDirection: 'row',
@@ -253,31 +421,37 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
+    marginTop: 1,
   },
   copy: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   titleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 8,
   },
   title: {
     flex: 1,
     fontFamily: jakartaFont('bold'),
-    fontSize: 15,
+    fontSize: 14.5,
     lineHeight: 20,
   },
   titleRead: {
     fontFamily: jakartaFont('semibold'),
   },
+  timeMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  },
   unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   message: {
     fontFamily,
@@ -285,9 +459,8 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   time: {
-    fontFamily,
-    fontSize: 12,
-    marginTop: 2,
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 11.5,
   },
   emptyBox: {
     alignItems: 'center',

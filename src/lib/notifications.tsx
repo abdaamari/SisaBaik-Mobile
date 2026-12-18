@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { useAuth } from './auth';
+import { useAuth, type Role } from './auth';
 import { notificationData } from './feature-rules';
 import { useMobilePush } from './mobile-push';
+import { clearDeviceNotifications } from './pickup-reminders';
 import { supabase } from './supabase';
 
 export type Notification = {
@@ -10,14 +11,30 @@ export type Notification = {
   data: unknown; read: boolean; created_at: string;
 };
 
+/**
+ * Defense-in-depth role filter so an account only sees notifications
+ * relevant to its own role (e.g. providers never see partner-only new_donation alerts).
+ */
+export function isNotificationForRole(role: Role | undefined, notification: Pick<Notification, 'type' | 'title'>): boolean {
+  if (!role) return false;
+  const type = notification.type;
+  if (type === 'new_donation') return role === 'partner';
+  if (type === 'donation_claimed' || type === 'order_status_changed') return role === 'provider';
+  const title = (notification.title ?? '').toLowerCase();
+  if (title.includes('+10 poin') || title.includes('poin kebaikan')) return role === 'provider';
+  return true;
+}
+
 function useNotificationState() {
   const { session, profile } = useAuth();
   const userId = session?.user.id;
-  useMobilePush(userId, profile?.role);
+  const role = profile?.role;
+  useMobilePush(userId, role);
   const [inboxUser, setInboxUser] = useState(userId);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [error, setError] = useState<string | null>(null);
   if (inboxUser !== userId) {
+    if (inboxUser) void clearDeviceNotifications();
     setInboxUser(userId);
     setNotifications([]);
     setError(null);
@@ -25,7 +42,7 @@ function useNotificationState() {
   const request = useRef<AbortController | null>(null);
   const owner = useRef(userId);
   const refresh = useCallback(async () => {
-    if (!userId || owner.current !== userId) return;
+    if (!userId || !role || owner.current !== userId) return;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -40,12 +57,13 @@ function useNotificationState() {
         unread.push(...data);
         if (data.length < 100) break;
       }
-      setNotifications([...new Map(unread.map(n => [n.id, n])).values()]);
+      const unique = [...new Map(unread.map(n => [n.id, n])).values()];
+      setNotifications(unique.filter(n => isNotificationForRole(role, n)));
       setError(null);
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'Notifikasi gagal dimuat.');
     }
-  }, [userId]);
+  }, [userId, role]);
   useEffect(() => {
     let active = true;
     owner.current = userId;
