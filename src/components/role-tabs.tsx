@@ -287,8 +287,8 @@ export function FloatingGlassTabBar({
 
   const capsuleFallbackStyle = isDark
     ? {
-        backgroundColor: Platform.OS === 'web' ? 'rgba(17, 31, 53, 0.78)' : 'rgba(20, 36, 61, 0.94)',
-        borderColor: 'rgba(164, 200, 255, 0.22)',
+        backgroundColor: Platform.OS === 'web' ? 'rgba(15, 20, 30, 0.82)' : 'rgba(18, 23, 34, 0.94)',
+        borderColor: 'rgba(255, 255, 255, 0.11)',
       }
     : {
         backgroundColor: Platform.OS === 'web' ? 'rgba(255, 255, 255, 0.78)' : 'rgba(255, 255, 255, 0.94)',
@@ -297,8 +297,8 @@ export function FloatingGlassTabBar({
 
   const activePillStyle = isDark
     ? {
-        backgroundColor: liquidGlass ? 'rgba(132, 184, 255, 0.22)' : 'rgba(132, 184, 255, 0.16)',
-        borderColor: 'rgba(164, 200, 255, 0.24)',
+        backgroundColor: liquidGlass ? 'rgba(79, 140, 255, 0.22)' : 'rgba(79, 140, 255, 0.16)',
+        borderColor: 'rgba(147, 197, 253, 0.24)',
       }
     : {
         backgroundColor: liquidGlass ? 'rgba(24, 93, 220, 0.13)' : theme.secondary,
@@ -306,7 +306,7 @@ export function FloatingGlassTabBar({
       };
 
   const specularRimColor = isDark
-    ? 'rgba(220, 236, 255, 0.18)'
+    ? 'rgba(255, 255, 255, 0.14)'
     : 'rgba(255, 255, 255, 0.85)';
 
   return (
@@ -332,7 +332,7 @@ export function FloatingGlassTabBar({
             Platform.OS === 'web' && !liquidGlass ? styles.webBlur : null,
             liquidGlass && {
               borderColor: isDark
-                ? 'rgba(220, 236, 255, 0.22)'
+                ? 'rgba(255, 255, 255, 0.15)'
                 : 'rgba(255, 255, 255, 0.65)',
             },
           ]}
@@ -342,7 +342,7 @@ export function FloatingGlassTabBar({
               glassEffectStyle="regular"
               isInteractive
               colorScheme={isDark ? 'dark' : 'light'}
-              tintColor={isDark ? 'rgba(18, 34, 58, 0.32)' : 'rgba(255, 255, 255, 0.38)'}
+              tintColor={isDark ? 'rgba(12, 16, 24, 0.42)' : 'rgba(255, 255, 255, 0.38)'}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />

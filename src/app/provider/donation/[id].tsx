@@ -22,7 +22,8 @@ import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { PhotoLightbox } from '@/components/photo-lightbox';
 import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
-import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { Card, Screen } from '@/components/screen';
+import { DonationDetailSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
@@ -294,7 +295,7 @@ export default function ProviderDonationDetail() {
   if (loading && !refreshing) {
     return (
       <Screen back title={pick('Detail donasi', 'Donation details')}>
-        <ListSkeleton />
+        <DonationDetailSkeleton />
       </Screen>
     );
   }

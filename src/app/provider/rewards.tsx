@@ -16,7 +16,8 @@ import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { HeroCard, HeroGlassStrip } from '@/components/hero-card';
 import { Pagination } from '@/components/pagination';
-import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { Card, Screen } from '@/components/screen';
+import { RewardsSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
@@ -517,7 +518,7 @@ export default function ProviderRewards() {
       ) : null}
 
       {pending ? (
-        <ListSkeleton />
+        <RewardsSkeleton />
       ) : (
         <>
           {/* Points Wallet Hero Card */}

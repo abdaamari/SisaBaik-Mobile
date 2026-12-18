@@ -42,6 +42,7 @@ import Svg, { Circle, Defs, G, Path, Pattern, Rect } from 'react-native-svg';
 import { BrandMark } from '@/components/brand';
 import { setTabBarHidden } from '@/components/role-tabs';
 import { Card } from '@/components/screen';
+import { ChatInboxSkeleton, ChatMessagesSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -234,6 +235,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   const [liveDividerId, setLiveDividerId] = useState<string | null>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const [composerFocused, setComposerFocused] = useState(false);
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sending, setSending] = useState(false);
@@ -748,9 +750,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
   if (loadingThreads && !threads.length) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
-        <View style={styles.center}>
-          <ActivityIndicator color={theme.primary} />
-        </View>
+        <ChatInboxSkeleton />
       </SafeAreaView>
     );
   }
@@ -781,7 +781,12 @@ export function ChatInbox({ role }: { role: ChatRole }) {
         style={[styles.safe, { backgroundColor: theme.background }]}
       >
         <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={[styles.chatHeader, { borderBottomColor: theme.border, backgroundColor: theme.card }]}>
+          <View
+            style={[
+              styles.chatHeader,
+              { borderBottomColor: theme.border, backgroundColor: theme.card },
+            ]}
+          >
             <SpringPressable
               onPress={closeRoom}
               scaleTo={0.9}
@@ -794,15 +799,41 @@ export function ChatInbox({ role }: { role: ChatRole }) {
             <ChatAvatar
               uri={activeOther?.avatar_url}
               label={activeTitle}
-              size={38}
+              size={40}
               hasProfile={!!activeOther}
               fallbackIcon={activeThread.kind === 'donation' ? 'basket-outline' : 'shield-checkmark-outline'}
             />
             <View style={styles.chatHeaderText}>
               <Text numberOfLines={1} style={[styles.chatTitle, { color: theme.text }]}>{activeTitle}</Text>
-              <Text numberOfLines={1} style={[styles.chatMeta, { color: theme.textSecondary }]}>
-                {activeMeta}
-              </Text>
+              <View style={styles.chatHeaderMetaRow}>
+                <View
+                  style={[
+                    styles.chatHeaderBadge,
+                    {
+                      backgroundColor:
+                        activeThread.kind === 'donation' ? theme.secondary : theme.freshSoft,
+                    },
+                  ]}
+                >
+                  {activeThread.kind === 'donation' ? (
+                    <BrandMark size={11} color={theme.primary} heartColor={theme.secondary} />
+                  ) : (
+                    <Ionicons name="shield-checkmark" size={10} color={theme.freshInk} />
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.chatHeaderBadgeText,
+                      {
+                        color:
+                          activeThread.kind === 'donation' ? theme.primary : theme.freshInk,
+                      },
+                    ]}
+                  >
+                    {activeMeta}
+                  </Text>
+                </View>
+              </View>
             </View>
           </View>
           {loadError ? <Text accessibilityRole="alert" style={[styles.empty, { color: theme.urgentInk }]}>{loadError}</Text> : null}
@@ -818,7 +849,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           <View style={styles.messagesStage}>
             <ChatWallpaper />
             {loadingMessages && !messages.length ? (
-              <View style={styles.center}><ActivityIndicator color={theme.primary} /></View>
+              <ChatMessagesSkeleton />
             ) : !messages.length ? (
               <View style={styles.center}>
                 {messageError ? null : (
@@ -1007,82 +1038,108 @@ export function ChatInbox({ role }: { role: ChatRole }) {
           ) : null}
           <View
             style={[
-              styles.composer,
+              styles.composerDock,
               {
-                borderTopColor: theme.border,
                 backgroundColor: theme.card,
+                borderTopColor: theme.border,
               },
             ]}
           >
-            <SpringPressable
-              accessibilityRole="button"
-              accessibilityLabel={pick('Kirim foto', 'Attach photo')}
-              accessibilityState={{ expanded: attachOpen, disabled: sending }}
-              disabled={sending}
-              scaleTo={0.86}
-              onPress={() => {
-                setEmojiOpen(false);
-                setAttachOpen(open => !open);
-              }}
-              style={styles.composerIconBtn}
-            >
-              <Ionicons
-                name={attachOpen ? 'close-circle-outline' : 'image-outline'}
-                size={23}
-                color={attachOpen || pendingPhoto ? theme.primary : theme.text}
+            <View style={styles.composerOuter}>
+              <View
+                style={[
+                  styles.composerPill,
+                  {
+                    backgroundColor: theme.muted,
+                    borderColor: composerFocused ? theme.primary : theme.input,
+                  },
+                ]}
+              >
+                <SpringPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={pick('Kirim foto', 'Attach photo')}
+                  accessibilityState={{ expanded: attachOpen, disabled: sending }}
+                  disabled={sending}
+                  scaleTo={0.86}
+                  onPress={() => {
+                    setEmojiOpen(false);
+                    setAttachOpen(open => !open);
+                  }}
+                  style={[
+                    styles.composerIconBtn,
+                    (attachOpen || pendingPhoto) && { backgroundColor: theme.secondary },
+                  ]}
+                >
+                  <Ionicons
+                    name={attachOpen ? 'close-circle-outline' : 'image-outline'}
+                    size={21}
+                    color={attachOpen || pendingPhoto ? theme.primary : theme.textSecondary}
+                  />
+                </SpringPressable>
+                <SpringPressable
+                  accessibilityRole="button"
+                  accessibilityLabel={pick('Pilih emoji', 'Choose emoji')}
+                  accessibilityState={{ expanded: emojiOpen, disabled: sending }}
+                  disabled={sending}
+                  scaleTo={0.86}
+                  onPress={() => {
+                    setAttachOpen(false);
+                    setEmojiOpen(open => !open);
+                  }}
+                  style={[
+                    styles.composerIconBtn,
+                    emojiOpen && { backgroundColor: theme.secondary },
+                  ]}
+                >
+                  <Ionicons
+                    name="happy-outline"
+                    size={21}
+                    color={emojiOpen ? theme.primary : theme.textSecondary}
+                  />
+                </SpringPressable>
+                <TextInput
+                  ref={inputRef}
+                  value={draft}
+                  onChangeText={editDraft}
+                  selection={selection}
+                  onSelectionChange={event => setSelection(event.nativeEvent.selection)}
+                  onFocus={() => setComposerFocused(true)}
+                  onBlur={() => {
+                    setComposerFocused(false);
+                    stopTyping();
+                  }}
+                  editable={!sending}
+                  maxLength={2000}
+                  placeholder={
+                    pendingPhoto
+                      ? pick('Tambah keterangan foto (opsional)...', 'Add a caption (optional)...')
+                      : pick('Tulis pesan...', 'Write a message...')
+                  }
+                  placeholderTextColor={theme.textSecondary}
+                  accessibilityLabel={pick('Tulis pesan', 'Write a message')}
+                  multiline
+                  returnKeyType="send"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => {
+                    if (!sending && (draft.trim() !== '' || pendingPhoto !== null)) void send();
+                  }}
+                  onKeyPress={(event) => {
+                    if (Platform.OS !== 'web') return;
+                    const nativeEvent = event.nativeEvent as { key?: string; shiftKey?: boolean };
+                    if (nativeEvent.key === 'Enter' && !nativeEvent.shiftKey) {
+                      event.preventDefault();
+                      if (!sending && (draft.trim() !== '' || pendingPhoto !== null)) void send();
+                    }
+                  }}
+                  style={[styles.input, { color: theme.text }]}
+                />
+              </View>
+              <AnimatedSendButton
+                onPress={send}
+                sending={sending}
+                disabled={sending || (draft.trim() === '' && !pendingPhoto)}
               />
-            </SpringPressable>
-            <SpringPressable
-              accessibilityRole="button"
-              accessibilityLabel={pick('Pilih emoji', 'Choose emoji')}
-              accessibilityState={{ expanded: emojiOpen, disabled: sending }}
-              disabled={sending}
-              scaleTo={0.86}
-              onPress={() => {
-                setAttachOpen(false);
-                setEmojiOpen(open => !open);
-              }}
-              style={styles.composerIconBtn}
-            >
-              <Ionicons name="happy-outline" size={23} color={emojiOpen ? theme.primary : theme.text} />
-            </SpringPressable>
-            <TextInput
-              ref={inputRef}
-              value={draft}
-              onChangeText={editDraft}
-              selection={selection}
-              onSelectionChange={event => setSelection(event.nativeEvent.selection)}
-              onBlur={stopTyping}
-              editable={!sending}
-              maxLength={2000}
-              placeholder={
-                pendingPhoto
-                  ? pick('Tambah keterangan foto (opsional)...', 'Add a caption (optional)...')
-                  : pick('Tulis pesan...', 'Write a message...')
-              }
-              placeholderTextColor={theme.textSecondary}
-              accessibilityLabel={pick('Tulis pesan', 'Write a message')}
-              multiline
-              returnKeyType="send"
-              submitBehavior="submit"
-              onSubmitEditing={() => {
-                if (!sending && (draft.trim() !== '' || pendingPhoto !== null)) void send();
-              }}
-              onKeyPress={(event) => {
-                if (Platform.OS !== 'web') return;
-                const nativeEvent = event.nativeEvent as { key?: string; shiftKey?: boolean };
-                if (nativeEvent.key === 'Enter' && !nativeEvent.shiftKey) {
-                  event.preventDefault();
-                  if (!sending && (draft.trim() !== '' || pendingPhoto !== null)) void send();
-                }
-              }}
-              style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.input }]}
-            />
-            <AnimatedSendButton
-              onPress={send}
-              sending={sending}
-              disabled={sending || (draft.trim() === '' && !pendingPhoto)}
-            />
+            </View>
           </View>
         </KeyboardAvoidingView>
         <PhotoLightbox
@@ -1302,6 +1359,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
                 timeLabel={formatters.time.format(new Date(preview?.created_at ?? item.last_message_at))}
                 avatarUrl={other?.avatar_url}
                 hasProfile={!!other}
+                isDonation={item.kind === 'donation'}
                 fallbackIcon={item.kind === 'donation' ? 'basket-outline' : 'chatbubble-ellipses-outline'}
                 unreadCount={unreadCount}
                 onPress={() => {
@@ -1370,6 +1428,7 @@ const ThreadRow = memo(function ThreadRow({
   timeLabel,
   avatarUrl,
   hasProfile,
+  isDonation,
   fallbackIcon,
   unreadCount,
   onPress,
@@ -1381,11 +1440,13 @@ const ThreadRow = memo(function ThreadRow({
   timeLabel: string;
   avatarUrl?: string | null;
   hasProfile: boolean;
+  isDonation: boolean;
   fallbackIcon: keyof typeof Ionicons.glyphMap;
   unreadCount: number;
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const isDark = useColorScheme() === 'dark';
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const chevronX = useSharedValue(0);
@@ -1416,6 +1477,7 @@ const ThreadRow = memo(function ThreadRow({
       <Animated.View
         style={[
           styles.thread,
+          isDark ? styles.threadShadowDark : styles.threadShadowLight,
           {
             backgroundColor: theme.card,
             borderColor: unreadCount > 0 ? theme.primary : theme.border,
@@ -1423,19 +1485,39 @@ const ThreadRow = memo(function ThreadRow({
           cardStyle,
         ]}
       >
-        <View
-          style={[
-            styles.avatarHalo,
-            unreadCount > 0 ? { borderColor: theme.primary, borderWidth: 2, padding: 2 } : null,
-          ]}
-        >
-          <ChatAvatar
-            uri={avatarUrl}
-            label={title}
-            size={unreadCount > 0 ? 44 : 48}
-            hasProfile={hasProfile}
-            fallbackIcon={fallbackIcon}
-          />
+        {unreadCount > 0 ? (
+          <View style={[styles.threadAccentBar, { backgroundColor: theme.primary }]} />
+        ) : null}
+        <View style={styles.avatarWrap}>
+          <View
+            style={[
+              styles.avatarHalo,
+              unreadCount > 0 ? { borderColor: theme.primary, borderWidth: 2, padding: 2 } : null,
+            ]}
+          >
+            <ChatAvatar
+              uri={avatarUrl}
+              label={title}
+              size={unreadCount > 0 ? 44 : 48}
+              hasProfile={hasProfile}
+              fallbackIcon={fallbackIcon}
+            />
+          </View>
+          <View
+            style={[
+              styles.avatarTypeCorner,
+              {
+                backgroundColor: isDonation ? theme.secondary : theme.freshSoft,
+                borderColor: theme.card,
+              },
+            ]}
+          >
+            {isDonation ? (
+              <BrandMark size={10} color={theme.primary} heartColor={theme.secondary} />
+            ) : (
+              <Ionicons name="shield-checkmark" size={9.5} color={theme.freshInk} />
+            )}
+          </View>
         </View>
         <View style={styles.threadBody}>
           <View style={styles.threadTopRow}>
@@ -1473,8 +1555,26 @@ const ThreadRow = memo(function ThreadRow({
             </View>
           </View>
           <View style={styles.threadBottomRow}>
-            <View style={[styles.kindPill, { backgroundColor: theme.muted }]}>
-              <Text numberOfLines={1} style={[styles.kindPillText, { color: theme.textSecondary }]}>
+            <View
+              style={[
+                styles.kindPill,
+                {
+                  backgroundColor: isDonation ? theme.secondary : theme.freshSoft,
+                },
+              ]}
+            >
+              {isDonation ? (
+                <BrandMark size={11} color={theme.primary} heartColor={theme.secondary} />
+              ) : (
+                <Ionicons name="shield-checkmark" size={10.5} color={theme.freshInk} />
+              )}
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.kindPillText,
+                  { color: isDonation ? theme.secondaryForeground : theme.freshInk },
+                ]}
+              >
                 {subtitle}
               </Text>
             </View>
@@ -1841,14 +1941,24 @@ const MessageBubble = memo(function MessageBubble({
             <Text selectable style={[styles.bubbleBody, { color: mine ? theme.primaryForeground : theme.text }]}>
               {captionText}
             </Text>
-            <Text
-              style={[
-                styles.bubbleTime,
-                { color: mine ? theme.primaryForeground : theme.textSecondary, opacity: mine ? 0.78 : 0.8 },
-              ]}
-            >
-              {isPending ? '…' : timeLabel}
-            </Text>
+            <View style={styles.bubbleMetaInline}>
+              <Text
+                style={[
+                  styles.bubbleTime,
+                  { color: mine ? theme.primaryForeground : theme.textSecondary, opacity: mine ? 0.8 : 0.78 },
+                ]}
+              >
+                {isPending ? '…' : timeLabel}
+              </Text>
+              {mine ? (
+                <Ionicons
+                  name={isPending ? 'time-outline' : 'checkmark-done'}
+                  size={13}
+                  color={theme.primaryForeground}
+                  style={{ opacity: isPending ? 0.65 : 0.85 }}
+                />
+              ) : null}
+            </View>
           </View>
         ) : null}
       </Animated.View>
@@ -1938,17 +2048,63 @@ const styles = StyleSheet.create({
   pullHintText: { fontFamily: jakartaFont('bold'), fontSize: 11.5 },
   resetSearchBtn: { marginTop: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   resetSearchText: { fontFamily: jakartaFont('bold'), fontSize: 13 },
-  list: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', padding: 20, paddingTop: 4, gap: 12 },
+  list: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', padding: 20, paddingTop: 6, gap: 12 },
   thread: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 13,
     padding: 14,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
-    boxShadow: '0 4px 14px rgba(18, 52, 114, 0.04)',
+    position: 'relative',
+    overflow: 'hidden',
   },
+  threadShadowLight: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#10347A',
+        shadowOpacity: 0.07,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 2 },
+      default: { boxShadow: '0 4px 14px rgba(16, 52, 122, 0.06)' },
+    }),
+  },
+  threadShadowDark: {
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOpacity: 0.28,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 4px 14px rgba(0, 0, 0, 0.28)' },
+    }),
+  },
+  threadAccentBar: {
+    position: 'absolute',
+    left: 0,
+    top: 14,
+    bottom: 14,
+    width: 3.5,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  avatarWrap: { position: 'relative' },
   avatarHalo: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  avatarTypeCorner: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   threadRightMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   avatarFrame: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   avatarInitial: { fontFamily: jakartaFont('extrabold') },
@@ -1962,19 +2118,54 @@ const styles = StyleSheet.create({
   threadBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
   threadTitle: { flex: 1, fontFamily: jakartaFont('bold'), fontSize: 15.5, letterSpacing: -0.2 },
   threadTime: { fontFamily: jakartaFont('semibold'), fontSize: 11.5 },
-  kindPill: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999, maxWidth: '88%' },
-  kindPillText: { fontFamily: jakartaFont('semibold'), fontSize: 11 },
+  kindPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+    maxWidth: '90%',
+  },
+  kindPillText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
   unreadBadge: { minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   unreadBadgeText: { fontFamily: jakartaFont('extrabold'), fontSize: 11.5 },
   emptyBox: { alignItems: 'center', gap: 8, paddingVertical: 10 },
   emptyIconWrap: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   emptyTitle: { fontFamily: jakartaFont('extrabold'), fontSize: 16 },
   empty: { fontFamily, fontSize: 13.5, lineHeight: 20, textAlign: 'center', maxWidth: 280 },
-  chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth },
+  chatHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0E2447',
+        shadowOpacity: 0.06,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+      },
+      android: { elevation: 3 },
+      default: { boxShadow: '0 2px 10px rgba(14, 36, 71, 0.06)' },
+    }),
+  },
   back: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  chatHeaderText: { flex: 1, gap: 1 },
+  chatHeaderText: { flex: 1, gap: 3 },
   chatTitle: { fontFamily: jakartaFont('bold'), fontSize: 16, letterSpacing: -0.2 },
-  chatMeta: { fontFamily, fontSize: 12 },
+  chatHeaderMetaRow: { flexDirection: 'row', alignItems: 'center' },
+  chatHeaderBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    maxWidth: '100%',
+  },
+  chatHeaderBadgeText: { fontFamily: jakartaFont('bold'), fontSize: 11 },
   typingPill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
@@ -1996,9 +2187,19 @@ const styles = StyleSheet.create({
   bubbleOtherPress: { alignSelf: 'flex-start', maxWidth: '100%' },
   bubble: {
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 9.5,
     borderRadius: 22,
     gap: 2,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0E2447',
+        shadowOpacity: 0.07,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+      },
+      android: { elevation: 1 },
+      default: { boxShadow: '0 2px 8px rgba(14, 36, 71, 0.07)' },
+    }),
   },
   bubbleWithImage: {
     paddingHorizontal: 0,
@@ -2127,13 +2328,55 @@ const styles = StyleSheet.create({
   },
   attachOptionText: { fontFamily: jakartaFont('bold'), fontSize: 13.5 },
   emojiTray: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
-  composerIconBtn: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
+  composerIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emojiButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   emoji: { fontSize: 24 },
-  bubbleTime: { fontFamily, fontSize: 11, lineHeight: 16, marginBottom: 1 },
-  composer: { alignSelf: 'center', maxWidth: MaxContentWidth, width: '100%', flexDirection: 'row', alignItems: 'center', gap: Spacing.two, padding: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, fontFamily, borderWidth: 1, borderRadius: 20, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, fontSize: 15, maxHeight: 120 },
-  send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  bubbleMetaInline: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 1 },
+  bubbleTime: { fontFamily, fontSize: 11, lineHeight: 16 },
+  composerDock: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0E2447',
+        shadowOpacity: 0.06,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: -3 },
+      },
+      android: { elevation: 4 },
+      default: { boxShadow: '0 -2px 12px rgba(14, 36, 71, 0.06)' },
+    }),
+  },
+  composerOuter: {
+    alignSelf: 'center',
+    maxWidth: MaxContentWidth,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 9,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 12,
+  },
+  composerPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    borderRadius: 24,
+    borderWidth: 1.25,
+    paddingLeft: 6,
+    paddingRight: 14,
+    paddingVertical: 4,
+    minHeight: 46,
+  },
+  input: { flex: 1, fontFamily, paddingHorizontal: 6, paddingVertical: 8, fontSize: 15, maxHeight: 120 },
+  send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   roomOverlay: {
     position: 'absolute',
     top: 0,

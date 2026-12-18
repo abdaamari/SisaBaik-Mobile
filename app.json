@@ -55,6 +55,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-sharing",
       "expo-status-bar"
     ],
     "experiments": {

@@ -28,7 +28,9 @@ import Svg, {
 } from 'react-native-svg';
 
 import { ConfettiBurst } from '@/components/confetti-burst';
-import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { ImpactShareSheet } from '@/components/impact-share-sheet';
+import { Card, Screen } from '@/components/screen';
+import { LeaderboardSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont, Theme } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -816,6 +818,7 @@ export default function LeaderboardScreen() {
     3: 0,
   });
   const [confettiKey, setConfettiKey] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const activeRole: LeaderboardRole =
     selectedRole ?? (profile?.role === 'partner' ? 'partner' : 'provider');
@@ -1003,7 +1006,7 @@ export default function LeaderboardScreen() {
         ) : null}
 
         {pending ? (
-          <ListSkeleton />
+          <LeaderboardSkeleton />
         ) : entries.length === 0 ? (
           <Card style={styles.emptyCard}>
             <View
@@ -1186,7 +1189,7 @@ export default function LeaderboardScreen() {
                 style={[
                   styles.myRankCard,
                   {
-                    backgroundColor: isDark ? '#172338' : '#FFFFFF',
+                    backgroundColor: isDark ? '#141A26' : '#FFFFFF',
                   },
                 ]}
               >
@@ -1356,6 +1359,30 @@ export default function LeaderboardScreen() {
                     </Text>
                   </View>
                 )}
+
+                <SpringPressable
+                  onPress={() => setShareOpen(true)}
+                  scaleTo={0.97}
+                  accessibilityLabel={pick(
+                    'Bagikan kartu dampak',
+                    'Share impact card'
+                  )}
+                  style={[
+                    styles.shareRankBtn,
+                    { backgroundColor: theme.secondary },
+                  ]}
+                >
+                  <Ionicons
+                    name="share-social-outline"
+                    size={16}
+                    color={theme.primary}
+                  />
+                  <Text
+                    style={[styles.shareRankBtnText, { color: theme.primary }]}
+                  >
+                    {pick('Bagikan Kartu Dampak', 'Share Impact Card')}
+                  </Text>
+                </SpringPressable>
               </Card>
             ) : null}
 
@@ -1519,6 +1546,22 @@ export default function LeaderboardScreen() {
       </Screen>
 
       <ConfettiBurst burstKey={confettiKey} />
+
+      <ImpactShareSheet
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        data={
+          myEntry
+            ? {
+                organizationName: myEntry.organization_name,
+                role: activeRole,
+                portions: myEntry.total_units,
+                completedCount: myEntry.completed_count,
+                rank: myEntry.rank,
+              }
+            : null
+        }
+      />
     </View>
   );
 }
@@ -2101,6 +2144,20 @@ const styles = StyleSheet.create({
   overtakeFill: {
     height: '100%',
     borderRadius: 999,
+  },
+  shareRankBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    minHeight: 42,
+    borderRadius: 13,
+    paddingHorizontal: 14,
+  },
+  shareRankBtnText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 13.5,
+    letterSpacing: -0.15,
   },
 
   /* Ranked List (#4+) */

@@ -31,7 +31,7 @@ export function HeroCard({
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const gradId = `heroGrad_${uid}`;
   const glowId = `heroGlow_${uid}`;
-  const heroBg = isDark ? '#17325C' : theme.primary;
+  const heroBg = isDark ? '#1746AB' : theme.primary;
 
   return (
     <View
@@ -39,7 +39,7 @@ export function HeroCard({
         styles.card,
         {
           backgroundColor: heroBg,
-          borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.26)',
+          borderColor: isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.26)',
         },
         isDark ? styles.shadowDark : styles.shadowLight,
         style,
@@ -55,19 +55,19 @@ export function HeroCard({
       >
         <Defs>
           <LinearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor={isDark ? '#0D2042' : '#0E3D9E'} />
-            <Stop offset="54%" stopColor={isDark ? '#153363' : '#185DDC'} />
-            <Stop offset="100%" stopColor={isDark ? '#214A8B' : '#3280FA'} />
+            <Stop offset="0%" stopColor={isDark ? '#0E265E' : '#0E3D9E'} />
+            <Stop offset="54%" stopColor={isDark ? '#1746AB' : '#185DDC'} />
+            <Stop offset="100%" stopColor={isDark ? '#2563EB' : '#3280FA'} />
           </LinearGradient>
           <RadialGradient id={glowId} cx="90%" cy="18%" r="55%">
             <Stop
               offset="0%"
-              stopColor={isDark ? '#60A5FA' : '#FFEBB7'}
-              stopOpacity={isDark ? 0.22 : 0.3}
+              stopColor={isDark ? '#7CC4FF' : '#FFEBB7'}
+              stopOpacity={isDark ? 0.26 : 0.3}
             />
             <Stop
               offset="100%"
-              stopColor={isDark ? '#60A5FA' : '#FFEBB7'}
+              stopColor={isDark ? '#7CC4FF' : '#FFEBB7'}
               stopOpacity={0}
             />
           </RadialGradient>
@@ -107,13 +107,19 @@ export function HeroGlassStrip({
 }) {
   const isDark = useColorScheme() === 'dark';
   const liquidGlass = useLiquidGlassAvailable();
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const fillGradId = `glassFill_${uid}`;
+  const sheenGradId = `glassSheen_${uid}`;
+  const rimGradId = `glassRim_${uid}`;
 
   return (
     <View
       style={[
         styles.glassStrip,
-        !liquidGlass && {
-          backgroundColor: isDark ? 'rgba(6, 18, 42, 0.44)' : 'rgba(8, 30, 84, 0.28)',
+        {
+          borderColor: isDark
+            ? 'rgba(196, 224, 255, 0.28)'
+            : 'rgba(255, 255, 255, 0.46)',
         },
         Platform.OS === 'web' && !liquidGlass ? styles.glassWebBlur : null,
         style,
@@ -122,13 +128,67 @@ export function HeroGlassStrip({
       {liquidGlass ? (
         <GlassView
           glassEffectStyle="clear"
-          colorScheme="dark"
-          tintColor={isDark ? 'rgba(6, 18, 42, 0.42)' : 'rgba(8, 30, 86, 0.26)'}
+          colorScheme={isDark ? 'dark' : 'light'}
+          tintColor={
+            isDark
+              ? 'rgba(170, 208, 255, 0.14)'
+              : 'rgba(255, 255, 255, 0.16)'
+          }
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
       ) : null}
-      <View pointerEvents="none" style={styles.glassSpecular} />
+
+      {/* Luminous frosted-crystal gradient + diagonal glass sheen */}
+      <Svg
+        pointerEvents="none"
+        width="100%"
+        height="100%"
+        viewBox="0 0 320 64"
+        preserveAspectRatio="none"
+        style={StyleSheet.absoluteFill}
+      >
+        <Defs>
+          <LinearGradient id={fillGradId} x1="0" y1="0" x2="0" y2="1">
+            <Stop
+              offset="0%"
+              stopColor="#FFFFFF"
+              stopOpacity={liquidGlass ? (isDark ? 0.14 : 0.22) : isDark ? 0.18 : 0.28}
+            />
+            <Stop
+              offset="48%"
+              stopColor="#E8F2FF"
+              stopOpacity={liquidGlass ? (isDark ? 0.06 : 0.1) : isDark ? 0.09 : 0.14}
+            />
+            <Stop
+              offset="100%"
+              stopColor="#B8D8FF"
+              stopOpacity={liquidGlass ? (isDark ? 0.08 : 0.12) : isDark ? 0.12 : 0.18}
+            />
+          </LinearGradient>
+          <LinearGradient id={sheenGradId} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={isDark ? 0.24 : 0.34} />
+            <Stop offset="45%" stopColor="#FFFFFF" stopOpacity={0.05} />
+            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+          </LinearGradient>
+          <LinearGradient id={rimGradId} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.05} />
+            <Stop offset="25%" stopColor="#FFFFFF" stopOpacity={0.78} />
+            <Stop offset="75%" stopColor="#FFFFFF" stopOpacity={0.65} />
+            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.05} />
+          </LinearGradient>
+        </Defs>
+
+        <Rect x={0} y={0} width={320} height={64} fill={`url(#${fillGradId})`} />
+        {/* Soft upper-left curved glass reflection */}
+        <Path
+          d="M0 0 H215 C175 26, 98 38, 0 42 Z"
+          fill={`url(#${sheenGradId})`}
+        />
+        {/* Crisp top specular edge */}
+        <Rect x={0} y={0} width={320} height={1.4} fill={`url(#${rimGradId})`} />
+      </Svg>
+
       <View style={[styles.glassInner, contentStyle]}>{children}</View>
     </View>
   );
@@ -178,43 +238,34 @@ const styles = StyleSheet.create({
     }),
   },
   glassStrip: {
-    borderRadius: 15,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.28)',
     overflow: 'hidden',
     ...Platform.select({
       ios: {
-        shadowColor: '#041230',
-        shadowOpacity: 0.24,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 4 },
+        shadowColor: '#061A4A',
+        shadowOpacity: 0.2,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 5 },
       },
       android: {
         elevation: 3,
       },
       default: {
-        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 14px rgba(4, 18, 48, 0.2)',
+        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 6px 16px rgba(6, 26, 74, 0.2)',
       },
     }),
   },
   glassWebBlur: {
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
+    backdropFilter: 'blur(18px) saturate(160%)',
+    WebkitBackdropFilter: 'blur(18px) saturate(160%)',
   } as ViewStyle,
-  glassSpecular: {
-    position: 'absolute',
-    top: 0,
-    left: 12,
-    right: 12,
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.44)',
-  },
   glassInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
 });

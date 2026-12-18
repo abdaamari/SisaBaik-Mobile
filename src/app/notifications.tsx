@@ -5,7 +5,8 @@ import { Alert, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { BrandMark } from '@/components/brand';
 import { Pagination } from '@/components/pagination';
-import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { Card, Screen } from '@/components/screen';
+import { NotificationListSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { fontFamily, jakartaFont } from '@/constants/theme';
 import { useLoad } from '@/hooks/use-load';
@@ -197,7 +198,7 @@ export default function Notifications() {
       ) : null}
 
       {pending ? (
-        <ListSkeleton />
+        <NotificationListSkeleton />
       ) : error ? (
         <Text accessibilityRole="alert" style={{ color: theme.urgentInk }}>{error}</Text>
       ) : null}

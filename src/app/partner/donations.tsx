@@ -19,7 +19,8 @@ import { Chip as FilterChip, SearchField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
 import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
 import { Pagination } from '@/components/pagination';
-import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { Card, Screen } from '@/components/screen';
+import { MediaCardSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing } from '@/constants/theme';
@@ -426,7 +427,7 @@ export default function PartnerDonations() {
       ) : null}
 
       {loading && !refreshing ? (
-        <ListSkeleton />
+        <MediaCardSkeleton isMap={viewMode === 'map'} />
       ) : loadError ? (
         <Card>
           <Text style={[styles.empty, { color: theme.textSecondary }]}>

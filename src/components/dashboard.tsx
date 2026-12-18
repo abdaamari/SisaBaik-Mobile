@@ -40,8 +40,10 @@ import { Coin3D } from "./coin-3d";
 import { Freshness } from "./freshness";
 import { HeroCard, HeroGlassStrip } from "./hero-card";
 import { HorizontalScrollIndicator } from "./horizontal-scroll-bar";
+import { ImpactShareSheet } from "./impact-share-sheet";
 import { JellySticker } from "./jelly-sticker";
-import { ListSkeleton, Screen } from "./screen";
+import { Screen } from "./screen";
+import { StatsGridSkeleton } from "./skeletons";
 import { VerifiedBadge } from "./verified-badge";
 
 type RecentDonation = Pick<
@@ -388,6 +390,7 @@ export function Dashboard() {
   const lastCarouselIndex = useSharedValue(0);
   const [carouselContainerW, setCarouselContainerW] = useState(0);
   const [carouselContentW, setCarouselContentW] = useState(0);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const onCarouselScroll = useAnimatedScrollHandler((event) => {
     const x = event.contentOffset.x;
@@ -692,6 +695,12 @@ export function Dashboard() {
     profile.role === "admin"
       ? (data.stats.find((s) => s.key === "pending_verification")?.value ?? 0)
       : 0;
+  const completedCount =
+    profile.role === "provider"
+      ? (data.stats.find((s) => s.key === "donation_delivered")?.value ?? undefined)
+      : profile.role === "partner"
+        ? (data.stats.find((s) => s.key === "order_completed")?.value ?? undefined)
+        : undefined;
   const co2Kg = data.savedUnits * 1.1;
   const co2Label =
     co2Kg >= 100 ? `${Math.round(co2Kg)} kg` : `${co2Kg.toFixed(1)} kg`;
@@ -1351,19 +1360,42 @@ export function Dashboard() {
                 >
                   {pick("Dampak lingkungan", "Eco impact")}
                 </Text>
-                <View
-                  style={[
-                    styles.impactTargetPill,
-                    { backgroundColor: theme.freshSoft },
-                  ]}
-                >
-                  <Text
-                    style={[styles.impactTargetText, { color: theme.freshInk }]}
+                <View style={styles.impactTopActions}>
+                  <View
+                    style={[
+                      styles.impactTargetPill,
+                      { backgroundColor: theme.freshSoft },
+                    ]}
                   >
-                    {loading && !refreshing
-                      ? "—"
-                      : `${data.savedUnits}/${impactTarget}`}
-                  </Text>
+                    <Text
+                      style={[styles.impactTargetText, { color: theme.freshInk }]}
+                    >
+                      {loading && !refreshing
+                        ? "—"
+                        : `${data.savedUnits}/${impactTarget}`}
+                    </Text>
+                  </View>
+                  <ScalePressable
+                    onPress={() => setShareOpen(true)}
+                    scaleTo={0.88}
+                    accessibilityLabel={pick(
+                      "Bagikan kartu dampak lingkungan",
+                      "Share eco impact card",
+                    )}
+                  >
+                    <View
+                      style={[
+                        styles.impactShareBtn,
+                        { backgroundColor: theme.secondary },
+                      ]}
+                    >
+                      <Ionicons
+                        name="share-social-outline"
+                        size={14}
+                        color={theme.primary}
+                      />
+                    </View>
+                  </ScalePressable>
                 </View>
               </View>
 
@@ -1459,7 +1491,7 @@ export function Dashboard() {
         </Text>
       </View>
       {loading && !refreshing ? (
-        <ListSkeleton />
+        <StatsGridSkeleton count={data.stats.length === 4 ? 4 : 3} />
       ) : (
         <View
           style={[
@@ -1523,6 +1555,17 @@ export function Dashboard() {
           })}
         </View>
       )}
+      <ImpactShareSheet
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        data={{
+          organizationName:
+            profile.organization_name || profile.full_name || "SisaBaik",
+          role: profile.role,
+          portions: data.savedUnits,
+          completedCount,
+        }}
+      />
     </Screen>
   );
 }
@@ -2051,6 +2094,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 6,
+  },
+  impactTopActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  impactShareBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
   },
   impactTitle: {
     flex: 1,

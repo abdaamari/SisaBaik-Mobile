@@ -6,7 +6,9 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   Platform,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
@@ -18,8 +20,10 @@ import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Freshness } from '@/components/freshness';
 import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
+import { ImpactShareSheet, type ImpactShareData } from '@/components/impact-share-sheet';
 import { Pagination } from '@/components/pagination';
-import { Card, ListSkeleton, Screen } from '@/components/screen';
+import { Card, Screen } from '@/components/screen';
+import { OrderListSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
@@ -70,8 +74,15 @@ function OrdersList({ status }: { status?: string }) {
   const { lang, locale, pick } = useLanguage();
   const router = useRouter();
   const toast = useToast();
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const userId = session?.user.id;
+  const [celebration, setCelebration] = useState<{
+    foodName: string;
+    portions: number;
+    unitText: string;
+    co2Label: string;
+  } | null>(null);
+  const [shareData, setShareData] = useState<ImpactShareData | null>(null);
 
   const dateTimeFormat = useMemo(
     () =>
@@ -177,6 +188,14 @@ function OrdersList({ status }: { status?: string }) {
       if (next === 'completed') {
         hapticSuccess();
         setConfettiKey((k) => k + 1);
+        const portions = order.donations?.quantity ?? 0;
+        const co2Kg = portions * 1.1;
+        setCelebration({
+          foodName: order.donations?.food_name ?? pick('Donasi makanan', 'Food donation'),
+          portions,
+          unitText: order.donations ? unitLabel(order.donations.unit, lang) : pick('porsi', 'portions'),
+          co2Label: co2Kg >= 100 ? `${Math.round(co2Kg)} kg` : `${co2Kg.toFixed(1)} kg`,
+        });
       }
       toast.show({
         title:
@@ -285,7 +304,7 @@ function OrdersList({ status }: { status?: string }) {
       </HorizontalScrollRow>
 
       {loading && !refreshing ? (
-        <ListSkeleton />
+        <OrderListSkeleton />
       ) : loadError ? (
         <Card>
           <Text style={[styles.empty, { color: theme.textSecondary }]}>
@@ -797,6 +816,97 @@ function OrdersList({ status }: { status?: string }) {
         ) : null}
       </ConfirmSheet>
     </Screen>
+
+    {/* Handover Celebration Modal with 1-Tap Share Impact Card */}
+    <Modal
+      visible={celebration !== null}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setCelebration(null)}
+    >
+      <View style={styles.celebrateBackdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setCelebration(null)}
+          accessibilityLabel={pick('Tutup selebrasi', 'Close celebration')}
+        />
+        {celebration ? (
+          <View style={[styles.celebrateCard, { backgroundColor: theme.card }]}>
+            <View style={[styles.celebrateIconWrap, { backgroundColor: theme.freshSoft }]}>
+              <Ionicons name="checkmark-circle" size={44} color={theme.fresh} />
+            </View>
+            <Text style={[styles.celebrateTitle, { color: theme.text }]}>
+              {pick('Penyaluran Selesai!', 'Delivery Completed!')}
+            </Text>
+            <Text style={[styles.celebrateSub, { color: theme.textSecondary }]}>
+              {pick(
+                `Terima kasih telah menyelamatkan "${celebration.foodName}" hari ini.`,
+                `Thank you for rescuing "${celebration.foodName}" today.`
+              )}
+            </Text>
+
+            <View style={styles.celebrateMetrics}>
+              <View style={[styles.celebrateTile, { backgroundColor: theme.freshSoft }]}>
+                <Text style={[styles.celebrateVal, { color: theme.freshInk }]}>
+                  +{celebration.portions}
+                </Text>
+                <Text style={[styles.celebrateLbl, { color: theme.freshInk }]}>
+                  {celebration.unitText}
+                </Text>
+              </View>
+              <View style={[styles.celebrateTile, { backgroundColor: theme.secondary }]}>
+                <Text style={[styles.celebrateVal, { color: theme.primary }]}>
+                  {celebration.co2Label}
+                </Text>
+                <Text style={[styles.celebrateLbl, { color: theme.secondaryForeground }]}>
+                  {pick('CO₂ dicegah', 'CO₂ prevented')}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.celebrateActions}>
+              <SpringPressable
+                onPress={() => {
+                  const current = celebration;
+                  setCelebration(null);
+                  setShareData({
+                    organizationName:
+                      profile?.organization_name || profile?.full_name || 'Mitra SisaBaik',
+                    role: 'partner',
+                    portions: current.portions,
+                    completedCount: 1,
+                  });
+                }}
+                scaleTo={0.97}
+                style={[styles.celebratePrimaryBtn, { backgroundColor: theme.primary }]}
+              >
+                <Ionicons name="share-social" size={17} color={theme.primaryForeground} />
+                <Text style={[styles.celebratePrimaryText, { color: theme.primaryForeground }]}>
+                  {pick('Bagikan Kartu Dampak', 'Share Impact Card')}
+                </Text>
+              </SpringPressable>
+
+              <SpringPressable
+                onPress={() => setCelebration(null)}
+                scaleTo={0.96}
+                style={[styles.celebrateSecondaryBtn, { backgroundColor: theme.muted }]}
+              >
+                <Text style={[styles.celebrateSecondaryText, { color: theme.text }]}>
+                  {pick('Tutup', 'Done')}
+                </Text>
+              </SpringPressable>
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </Modal>
+
+    <ImpactShareSheet
+      visible={shareData !== null}
+      data={shareData}
+      onClose={() => setShareData(null)}
+    />
+
     <ConfettiBurst burstKey={confettiKey} />
     </View>
   );
@@ -973,6 +1083,107 @@ const styles = StyleSheet.create({
     fontFamily: jakartaFont('semibold'),
     fontSize: 12.5,
     textAlign: 'center',
+  },
+  celebrateBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 12, 28, 0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  celebrateCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 26,
+    padding: 22,
+    alignItems: 'center',
+    gap: 12,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0A1633',
+        shadowOpacity: 0.24,
+        shadowRadius: 20,
+        shadowOffset: { width: 0, height: 10 },
+      },
+      android: {
+        elevation: 10,
+      },
+      default: {
+        boxShadow: '0 12px 30px rgba(10, 22, 51, 0.24)',
+      },
+    }),
+  },
+  celebrateIconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  celebrateTitle: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 21,
+    letterSpacing: -0.45,
+    textAlign: 'center',
+  },
+  celebrateSub: {
+    fontFamily,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  celebrateMetrics: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 4,
+  },
+  celebrateTile: {
+    flex: 1,
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    gap: 2,
+  },
+  celebrateVal: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 22,
+    letterSpacing: -0.5,
+  },
+  celebrateLbl: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 11.5,
+  },
+  celebrateActions: {
+    width: '100%',
+    gap: 8,
+    marginTop: 6,
+  },
+  celebratePrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 48,
+    borderRadius: 15,
+    paddingHorizontal: 16,
+  },
+  celebratePrimaryText: {
+    fontFamily: jakartaFont('extrabold'),
+    fontSize: 14.5,
+  },
+  celebrateSecondaryBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+  },
+  celebrateSecondaryText: {
+    fontFamily: jakartaFont('bold'),
+    fontSize: 14,
   },
 });
 

@@ -11,9 +11,9 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
  */
 export const AppBackground = memo(function AppBackground() {
   const isDark = useColorScheme() === 'dark';
-  const linePrimary = isDark ? '#84B8FF' : '#185DDC';
-  const lineWarm = isDark ? '#FFE7A9' : '#C98A1A';
-  const lineMint = isDark ? '#81DB9F' : '#218D50';
+  const linePrimary = isDark ? '#4F8CFF' : '#185DDC';
+  const lineWarm = isDark ? '#FDE68A' : '#C98A1A';
+  const lineMint = isDark ? '#34D399' : '#218D50';
 
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -25,21 +25,21 @@ export const AppBackground = memo(function AppBackground() {
       >
         <Defs>
           <RadialGradient id="sisabaik-bg-blue" cx="90%" cy="6%" r="60%" fx="90%" fy="6%">
-            <Stop offset="0%" stopColor={isDark ? '#2E6EE5' : '#185DDC'} stopOpacity={isDark ? 0.24 : 0.14} />
-            <Stop offset="52%" stopColor={isDark ? '#185DDC' : '#5E97F6'} stopOpacity={isDark ? 0.08 : 0.05} />
-            <Stop offset="100%" stopColor={isDark ? '#0B1629' : '#F6F9FF'} stopOpacity={0} />
+            <Stop offset="0%" stopColor={isDark ? '#2563EB' : '#185DDC'} stopOpacity={isDark ? 0.16 : 0.14} />
+            <Stop offset="52%" stopColor={isDark ? '#1D4ED8' : '#5E97F6'} stopOpacity={isDark ? 0.05 : 0.05} />
+            <Stop offset="100%" stopColor={isDark ? '#090C12' : '#F6F9FF'} stopOpacity={0} />
           </RadialGradient>
 
           <RadialGradient id="sisabaik-bg-warm" cx="6%" cy="38%" r="54%" fx="6%" fy="38%">
-            <Stop offset="0%" stopColor={isDark ? '#D49B2A' : '#FFE4A3'} stopOpacity={isDark ? 0.12 : 0.42} />
-            <Stop offset="52%" stopColor={isDark ? '#D49B2A' : '#FFEBB7'} stopOpacity={isDark ? 0.04 : 0.15} />
-            <Stop offset="100%" stopColor={isDark ? '#0B1629' : '#F6F9FF'} stopOpacity={0} />
+            <Stop offset="0%" stopColor={isDark ? '#D97706' : '#FFE4A3'} stopOpacity={isDark ? 0.07 : 0.42} />
+            <Stop offset="52%" stopColor={isDark ? '#B45309' : '#FFEBB7'} stopOpacity={isDark ? 0.025 : 0.15} />
+            <Stop offset="100%" stopColor={isDark ? '#090C12' : '#F6F9FF'} stopOpacity={0} />
           </RadialGradient>
 
           <RadialGradient id="sisabaik-bg-mint" cx="88%" cy="88%" r="56%" fx="88%" fy="88%">
-            <Stop offset="0%" stopColor={isDark ? '#218D50' : '#218D50'} stopOpacity={isDark ? 0.15 : 0.09} />
-            <Stop offset="54%" stopColor={isDark ? '#165F36' : '#7AD3A0'} stopOpacity={isDark ? 0.05 : 0.035} />
-            <Stop offset="100%" stopColor={isDark ? '#0B1629' : '#F6F9FF'} stopOpacity={0} />
+            <Stop offset="0%" stopColor={isDark ? '#10B981' : '#218D50'} stopOpacity={isDark ? 0.09 : 0.09} />
+            <Stop offset="54%" stopColor={isDark ? '#059669' : '#7AD3A0'} stopOpacity={isDark ? 0.03 : 0.035} />
+            <Stop offset="100%" stopColor={isDark ? '#090C12' : '#F6F9FF'} stopOpacity={0} />
           </RadialGradient>
         </Defs>
 
