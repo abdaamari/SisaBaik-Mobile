@@ -484,120 +484,62 @@ const RankMedal3D = memo(function RankMedal3D({
   );
 });
 
+const PODIUM_BG = require('../../assets/images/podium-bg.jpg');
+
 const PodiumStageBackdrop = memo(function PodiumStageBackdrop() {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const bgId = `galaBg_${uid}`;
-  const burstId = `galaBurst_${uid}`;
-  const spotCenterId = `galaSpotC_${uid}`;
-  const spotSideId = `galaSpotS_${uid}`;
-  const floorId = `galaFloor_${uid}`;
+  const beamId = `champBeam_${uid}`;
+  const beamCoreId = `champBeamCore_${uid}`;
+  const haloId = `champHalo_${uid}`;
 
   return (
-    <Svg
-      pointerEvents="none"
-      width="100%"
-      height="100%"
-      viewBox="0 0 360 360"
-      preserveAspectRatio="none"
-      style={StyleSheet.absoluteFill}
-    >
-      <Defs>
-        {/* Deep royal twilight gala sky -> warm plum-amber horizon */}
-        <LinearGradient id={bgId} x1="0.1" y1="0" x2="0.9" y2="1">
-          <Stop offset="0%" stopColor="#1A0F38" />
-          <Stop offset="48%" stopColor="#2A1454" />
-          <Stop offset="82%" stopColor="#3B1954" />
-          <Stop offset="100%" stopColor="#1B0E2E" />
-        </LinearGradient>
-        {/* Radiant golden championship sunburst behind #1 */}
-        <RadialGradient id={burstId} cx="50%" cy="42%" r="54%">
-          <Stop offset="0%" stopColor="#FFE169" stopOpacity={0.44} />
-          <Stop offset="38%" stopColor="#F59E0B" stopOpacity={0.18} />
-          <Stop offset="72%" stopColor="#EC4899" stopOpacity={0.07} />
-          <Stop offset="100%" stopColor="#1A0F38" stopOpacity={0} />
-        </RadialGradient>
-        {/* Center stage spotlight cone */}
-        <LinearGradient id={spotCenterId} x1="0.5" y1="0" x2="0.5" y2="1">
-          <Stop offset="0%" stopColor="#FFF3B0" stopOpacity={0.28} />
-          <Stop offset="65%" stopColor="#FACC15" stopOpacity={0.09} />
-          <Stop offset="100%" stopColor="#FACC15" stopOpacity={0} />
-        </LinearGradient>
-        {/* Crossing side arena beams */}
-        <LinearGradient id={spotSideId} x1="0.5" y1="0" x2="0.5" y2="1">
-          <Stop offset="0%" stopColor="#F472B6" stopOpacity={0.22} />
-          <Stop offset="100%" stopColor="#F472B6" stopOpacity={0} />
-        </LinearGradient>
-        {/* Reflective gala floor glow */}
-        <RadialGradient id={floorId} cx="50%" cy="50%" r="50%">
-          <Stop offset="0%" stopColor="#FDE047" stopOpacity={0.32} />
-          <Stop offset="60%" stopColor="#A855F7" stopOpacity={0.14} />
-          <Stop offset="100%" stopColor="#1B0E2E" stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-
-      <Rect x={0} y={0} width={360} height={360} fill={`url(#${bgId})`} />
-      <Rect x={0} y={0} width={360} height={360} fill={`url(#${burstId})`} />
-
-      {/* Festive sunburst rays radiating from behind champion #1 (180, 148) */}
-      <G fill="#FFE169" fillOpacity={0.08}>
-        <Path d="M180 148 L145 -10 L215 -10 Z" />
-        <Path d="M180 148 L255 -10 L322 -10 Z" />
-        <Path d="M180 148 L370 30 L370 92 Z" />
-        <Path d="M180 148 L370 142 L370 198 Z" />
-        <Path d="M180 148 L38 -10 L105 -10 Z" />
-        <Path d="M180 148 L-10 30 L-10 92 Z" />
-        <Path d="M180 148 L-10 142 L-10 198 Z" />
-      </G>
-
-      {/* Crossing award-show spotlights */}
-      <Path d="M138 0 L222 0 L282 285 L78 285 Z" fill={`url(#${spotCenterId})`} />
-      <Path d="M0 0 L68 0 L215 275 L125 275 Z" fill={`url(#${spotSideId})`} />
-      <Path d="M292 0 L360 0 L235 275 L145 275 Z" fill={`url(#${spotSideId})`} />
-
-      {/* Illuminated stage horizon & floor reflection */}
-      <Ellipse cx={180} cy={272} rx={195} ry={34} fill={`url(#${floorId})`} />
-      <Path
-        d="M12 268 Q 180 246 348 268"
-        fill="none"
-        stroke="#FFE169"
-        strokeOpacity={0.34}
-        strokeWidth={1.2}
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Image
+        source={PODIUM_BG}
+        contentFit="cover"
+        contentPosition="bottom"
+        cachePolicy="memory-disk"
+        style={StyleSheet.absoluteFill}
       />
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 360 360"
+        preserveAspectRatio="none"
+        style={StyleSheet.absoluteFill}
+      >
+        <Defs>
+          {/* Soft wide spotlight cone focused strictly on #1 (clear of top header) */}
+          <LinearGradient id={beamId} x1="0.5" y1="0" x2="0.5" y2="1">
+            <Stop offset="0%" stopColor="#FFF7CC" stopOpacity={0} />
+            <Stop offset="16%" stopColor="#FFF7CC" stopOpacity={0.32} />
+            <Stop offset="52%" stopColor="#FFE169" stopOpacity={0.14} />
+            <Stop offset="86%" stopColor="#F59E0B" stopOpacity={0.03} />
+            <Stop offset="100%" stopColor="#1A0F38" stopOpacity={0} />
+          </LinearGradient>
+          {/* Bright inner spotlight core */}
+          <LinearGradient id={beamCoreId} x1="0.5" y1="0" x2="0.5" y2="1">
+            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0} />
+            <Stop offset="18%" stopColor="#FFFFFF" stopOpacity={0.28} />
+            <Stop offset="56%" stopColor="#FFF3B0" stopOpacity={0.1} />
+            <Stop offset="100%" stopColor="#FFE169" stopOpacity={0} />
+          </LinearGradient>
+          {/* Warm spotlight pool behind champion #1 */}
+          <RadialGradient id={haloId} cx="50%" cy="40%" r="31%">
+            <Stop offset="0%" stopColor="#FFE169" stopOpacity={0.26} />
+            <Stop offset="58%" stopColor="#F59E0B" stopOpacity={0.08} />
+            <Stop offset="100%" stopColor="#1A0F38" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
 
-      {/* Festive confetti pieces & ribbons scattered in the air */}
-      <Rect x={34} y={56} width={10} height={4.5} rx={2} transform="rotate(-28 34 56)" fill="#FFE169" fillOpacity={0.85} />
-      <Rect x={78} y={38} width={8} height={4} rx={2} transform="rotate(24 78 38)" fill="#F472B6" fillOpacity={0.8} />
-      <Rect x={274} y={44} width={9.5} height={4.5} rx={2} transform="rotate(-22 274 44)" fill="#38BDF8" fillOpacity={0.82} />
-      <Rect x={318} y={76} width={9} height={4.2} rx={2} transform="rotate(34 318 76)" fill="#4ADE80" fillOpacity={0.8} />
-      <Rect x={52} y={118} width={7.5} height={3.6} rx={1.8} transform="rotate(42 52 118)" fill="#FB923C" fillOpacity={0.78} />
-      <Rect x={302} y={128} width={8} height={3.8} rx={1.9} transform="rotate(-36 302 128)" fill="#FFE169" fillOpacity={0.8} />
-      <Circle cx={112} cy={72} r={2.6} fill="#38BDF8" fillOpacity={0.75} />
-      <Circle cx={248} cy={68} r={2.8} fill="#F472B6" fillOpacity={0.78} />
-      <Circle cx={26} cy={98} r={2.2} fill="#4ADE80" fillOpacity={0.7} />
-      <Circle cx={336} cy={108} r={2.4} fill="#FFE169" fillOpacity={0.75} />
-
-      {/* Bright celebratory 4-point star sparkles */}
-      <Path
-        d="M58 76 L60.2 81.5 L65.7 83.7 L60.2 85.9 L58 91.4 L55.8 85.9 L50.3 83.7 L55.8 81.5 Z"
-        fill="#FFF3B0"
-        fillOpacity={0.92}
-      />
-      <Path
-        d="M304 54 L305.9 58.8 L310.7 60.7 L305.9 62.6 L304 67.4 L302.1 62.6 L297.3 60.7 L302.1 58.8 Z"
-        fill="#FFF3B0"
-        fillOpacity={0.9}
-      />
-      <Path
-        d="M128 46 L129.3 49.4 L132.7 50.7 L129.3 52 L128 55.4 L126.7 52 L123.3 50.7 L126.7 49.4 Z"
-        fill="#FFFFFF"
-        fillOpacity={0.8}
-      />
-      <Path
-        d="M236 42 L237.3 45.2 L240.5 46.5 L237.3 47.8 L236 51 L234.7 47.8 L231.5 46.5 L234.7 45.2 Z"
-        fill="#FFFFFF"
-        fillOpacity={0.82}
-      />
-    </Svg>
+        {/* Outer soft spotlight cone starting cleanly above #1 crown */}
+        <Path d="M162 18 L198 18 L256 286 L104 286 Z" fill={`url(#${beamId})`} />
+        {/* Focused inner spotlight core aimed directly at #1 */}
+        <Path d="M170 22 L190 22 L224 268 L136 268 Z" fill={`url(#${beamCoreId})`} />
+        {/* Warm glow pool around #1 */}
+        <Rect x={0} y={0} width={360} height={360} fill={`url(#${haloId})`} />
+      </Svg>
+    </View>
   );
 });
 
@@ -682,7 +624,6 @@ const PodiumColumn = memo(function PodiumColumn({
           ) : null}
 
           <View style={styles.avatarGlowHost}>
-            {isFirst && entry ? <View pointerEvents="none" style={styles.championAura} /> : null}
             <View
               style={[
                 styles.podiumAvatarRing,
@@ -1156,7 +1097,7 @@ export default function LeaderboardScreen() {
                   <View style={styles.stagePlinthBottom} />
                 </View>
 
-                {/* Spotlight Detail Strip for the selected podium hero */}
+                {/* Compact Solid Champion Detail Card below the podium */}
                 {focusedEntry ? (
                   <View style={styles.spotlightBox}>
                     <View style={styles.spotlightTopRow}>
@@ -1188,7 +1129,7 @@ export default function LeaderboardScreen() {
                       {focusedEntry.rank === 1 ? (
                         <SpringPressable
                           onPress={() => handleSelectPodium(1, focusedEntry)}
-                          scaleTo={0.9}
+                          scaleTo={0.92}
                           haptic={false}
                           accessibilityLabel={pick(
                             'Rayakan juara',
@@ -1196,7 +1137,7 @@ export default function LeaderboardScreen() {
                           )}
                           style={styles.cheerBtn}
                         >
-                          <Ionicons name="sparkles" size={13} color="#422006" />
+                          <Ionicons name="sparkles" size={12.5} color="#3B1E02" />
                           <Text style={styles.cheerBtnText}>
                             {pick('Rayakan', 'Cheer')}
                           </Text>
@@ -1204,30 +1145,32 @@ export default function LeaderboardScreen() {
                       ) : null}
                     </View>
 
+                    <View style={styles.spotlightRule} />
+
                     <View style={styles.spotlightMetrics}>
                       <View style={styles.spotlightMetric}>
-                        <Text style={styles.spotlightMetricVal}>
+                        <Text style={styles.spotlightMetricVal} numberOfLines={1}>
                           {focusedEntry.total_units}
                         </Text>
-                        <Text style={styles.spotlightMetricLbl}>
-                          {pick('Porsi selamat', 'Portions saved')}
+                        <Text style={styles.spotlightMetricLbl} numberOfLines={1}>
+                          {pick('Porsi', 'Portions')}
                         </Text>
                       </View>
                       <View style={styles.spotlightDivider} />
                       <View style={styles.spotlightMetric}>
-                        <Text style={styles.spotlightMetricValGreen}>
+                        <Text style={styles.spotlightMetricValGreen} numberOfLines={1}>
                           {formatCo2(focusedEntry.total_units)}
                         </Text>
-                        <Text style={styles.spotlightMetricLbl}>
-                          {pick('CO₂ dicegah', 'CO₂ prevented')}
+                        <Text style={styles.spotlightMetricLbl} numberOfLines={1}>
+                          {pick('CO₂ dicegah', 'CO₂ saved')}
                         </Text>
                       </View>
                       <View style={styles.spotlightDivider} />
                       <View style={styles.spotlightMetric}>
-                        <Text style={styles.spotlightMetricVal}>
+                        <Text style={styles.spotlightMetricVal} numberOfLines={1}>
                           {focusedEntry.completed_count}
                         </Text>
-                        <Text style={styles.spotlightMetricLbl}>
+                        <Text style={styles.spotlightMetricLbl} numberOfLines={1}>
                           {completedUnitLabel}
                         </Text>
                       </View>
@@ -1242,7 +1185,9 @@ export default function LeaderboardScreen() {
               <Card
                 style={[
                   styles.myRankCard,
-                  { borderColor: theme.primary },
+                  {
+                    backgroundColor: isDark ? '#172338' : '#FFFFFF',
+                  },
                 ]}
               >
                 <View style={styles.myRankRow}>
@@ -1671,8 +1616,8 @@ const styles = StyleSheet.create({
   /* Festive Championship Gala Podium Arena */
   podiumArena: {
     borderRadius: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 225, 105, 0.34)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 225, 105, 0.46)',
     backgroundColor: '#1A0F38',
     overflow: 'hidden',
     ...Platform.select({
@@ -1787,13 +1732,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-  },
-  championAura: {
-    position: 'absolute',
-    width: 78,
-    height: 78,
-    borderRadius: 39,
-    backgroundColor: 'rgba(255, 225, 105, 0.22)',
   },
   podiumAvatarRing: {
     borderWidth: 2.4,
@@ -1924,15 +1862,27 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
 
-  /* Spotlight Detail Box */
+  /* Compact Borderless Pearl Champion Detail Card */
   spotlightBox: {
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 225, 105, 0.28)',
-    backgroundColor: 'rgba(15, 8, 36, 0.58)',
+    borderRadius: 15,
+    backgroundColor: '#FBF9FF',
     paddingHorizontal: 13,
-    paddingVertical: 11,
-    gap: 10,
+    paddingVertical: 10,
+    gap: 8,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#0A041E',
+        shadowOpacity: 0.28,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 5 },
+      },
+      android: {
+        elevation: 5,
+      },
+      default: {
+        boxShadow: '0 5px 16px rgba(10, 4, 30, 0.28)',
+      },
+    }),
   },
   spotlightTopRow: {
     flexDirection: 'row',
@@ -1951,34 +1901,32 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   spotlightRank: {
-    color: '#FFE169',
+    color: '#B45309',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 14,
+    fontSize: 13.5,
   },
   spotlightName: {
     flexShrink: 1,
-    color: '#FFFFFF',
+    color: '#1A0F38',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 14.5,
+    fontSize: 14,
     letterSpacing: -0.2,
   },
   spotlightMeChip: {
-    backgroundColor: 'rgba(255, 225, 105, 0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 225, 105, 0.45)',
+    backgroundColor: '#FEF3C7',
     paddingHorizontal: 6.5,
     paddingVertical: 1.5,
     borderRadius: 999,
   },
   spotlightMeText: {
-    color: '#FFF3B0',
+    color: '#92400E',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 10,
+    fontSize: 9.5,
   },
   spotlightHandle: {
-    color: 'rgba(255, 255, 255, 0.68)',
+    color: '#6B5C8A',
     fontFamily,
-    fontSize: 11.5,
+    fontSize: 11,
   },
   cheerBtn: {
     flexDirection: 'row',
@@ -1988,19 +1936,20 @@ const styles = StyleSheet.create({
     paddingVertical: 5.5,
     borderRadius: 999,
     backgroundColor: '#FFE169',
-    borderWidth: 1,
-    borderColor: '#FFF6B8',
   },
   cheerBtnText: {
-    color: '#422006',
+    color: '#3B1E02',
     fontFamily: jakartaFont('extrabold'),
     fontSize: 11.5,
+  },
+  spotlightRule: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(26, 15, 56, 0.1)',
   },
   spotlightMetrics: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 2,
   },
   spotlightMetric: {
     flex: 1,
@@ -2008,32 +1957,47 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   spotlightMetricVal: {
-    color: '#FFFFFF',
+    color: '#1A0F38',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 15,
+    fontSize: 14.5,
     letterSpacing: -0.3,
   },
   spotlightMetricValGreen: {
-    color: '#86EFAC',
+    color: '#15803D',
     fontFamily: jakartaFont('extrabold'),
-    fontSize: 15,
+    fontSize: 14.5,
     letterSpacing: -0.3,
   },
   spotlightMetricLbl: {
-    color: 'rgba(255, 255, 255, 0.72)',
-    fontFamily,
-    fontSize: 11,
+    color: '#6B5C8A',
+    fontFamily: jakartaFont('semibold'),
+    fontSize: 10.5,
   },
   spotlightDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    width: StyleSheet.hairlineWidth,
+    height: 22,
+    backgroundColor: 'rgba(26, 15, 56, 0.12)',
   },
 
   /* Personal Rank Card */
   myRankCard: {
     padding: 15,
     gap: 11,
+    borderWidth: 0,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#123472',
+        shadowOpacity: 0.09,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 5 },
+      },
+      android: {
+        elevation: 4,
+      },
+      default: {
+        boxShadow: '0 6px 18px rgba(18, 52, 114, 0.09)',
+      },
+    }),
   },
   myRankRow: {
     flexDirection: 'row',
