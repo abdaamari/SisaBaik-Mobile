@@ -179,7 +179,7 @@ function DonationsList({ status }: { status?: string }) {
         'Pantau semua donasi yang masuk ke platform SisaBaik.',
         'Monitor all donations submitted to SisaBaik.'
       )}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || loadError ? [] : data.rows,
         ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,

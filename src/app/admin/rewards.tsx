@@ -444,7 +444,7 @@ export default function AdminRewards() {
       refreshControl={
         formOpen
           ? undefined
-          : <RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />
+          : <RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />
       }
       list={
         formOpen

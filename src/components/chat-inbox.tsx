@@ -930,7 +930,7 @@ export function ChatInbox({ role }: { role: ChatRole }) {
         edges={['top', 'left', 'right', 'bottom']}
         style={[styles.safe, { backgroundColor: theme.background }]}
       >
-        <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={styles.safe} behavior="padding">
           <View
             style={[
               styles.chatHeader,

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AccountHeader, accountStyles } from '@/components/account-header';
@@ -62,7 +62,7 @@ export default function ForgotPassword() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
       <AppBackground />
-      <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.safe} behavior="padding">
         <ScrollView contentContainerStyle={[accountStyles.content, styles.content]} keyboardShouldPersistTaps="handled">
           <AccountHeader fallback="/login" />
 

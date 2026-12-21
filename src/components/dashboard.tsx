@@ -914,7 +914,13 @@ export function Dashboard() {
     <Screen
       title={pick("Beranda", "Home")}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refresh} />
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={theme.primary}
+          colors={[theme.primary]}
+          progressBackgroundColor={theme.card}
+        />
       }
     >
       {error ? (

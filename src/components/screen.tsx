@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { useContext, useEffect, type ComponentProps, type ReactNode } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, View, type FlatListProps, type StyleProp, type ViewStyle } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, type FlatListProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -79,22 +79,27 @@ export function Screen<T extends { id: string }>({
       style={[styles.safe, { backgroundColor: theme.background }]}
     >
       <AppBackground />
-      {list ? (
-        <FlatList
-          {...scrollProps}
-          {...list}
-          contentContainerStyle={contentStyle}
-          ListHeaderComponent={header}
-          ListHeaderComponentStyle={styles.separator}
-          ListFooterComponentStyle={styles.footer}
-          ItemSeparatorComponent={Separator}
-          initialNumToRender={4}
-          maxToRenderPerBatch={4}
-          windowSize={5}
-        />
-      ) : (
-        <ScrollView {...scrollProps} contentContainerStyle={contentStyle}>{header}</ScrollView>
-      )}
+      <KeyboardAvoidingView
+        style={styles.safe}
+        behavior={Platform.OS === 'android' ? 'padding' : undefined}
+      >
+        {list ? (
+          <FlatList
+            {...scrollProps}
+            {...list}
+            contentContainerStyle={contentStyle}
+            ListHeaderComponent={header}
+            ListHeaderComponentStyle={styles.separator}
+            ListFooterComponentStyle={styles.footer}
+            ItemSeparatorComponent={Separator}
+            initialNumToRender={4}
+            maxToRenderPerBatch={4}
+            windowSize={5}
+          />
+        ) : (
+          <ScrollView {...scrollProps} contentContainerStyle={contentStyle}>{header}</ScrollView>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -481,7 +481,7 @@ export default function PartnerDonations() {
         'Pilih makanan segar yang bisa Anda jemput sebelum batas konsumsi.',
         'Pick fresh surplus food you can collect before its best-before time.'
       )}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={
         viewMode === 'map'
           ? undefined

@@ -368,7 +368,7 @@ function OrdersList({ status }: { status?: string }) {
     <View style={{ flex: 1 }}>
     <Screen
       title={pick('Pesanan saya', 'My orders')}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: visibleOrders,
         renderItem: ({ item: order }) => {

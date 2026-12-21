@@ -31,7 +31,14 @@
     "plugins": [
       "expo-router",
       ["expo-dev-client", { "toolsButton": false }],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/sisabaik-mark.png",
+          "color": "#185DDC",
+          "defaultChannel": "sisabaik"
+        }
+      ],
       [
         "expo-image-picker",
         {

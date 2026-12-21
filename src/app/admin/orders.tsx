@@ -181,7 +181,7 @@ function OrdersList({ status }: { status?: string }) {
         'Pantau seluruh pesanan penjemputan dan penyaluran.',
         'Monitor all pickup and distribution orders.'
       )}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || loadError ? [] : data.rows,
         ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,

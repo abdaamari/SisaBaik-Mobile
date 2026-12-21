@@ -313,6 +313,7 @@ export function FloatingGlassTabBar({
         style={[
           styles.capsuleShadow,
           isDark ? styles.capsuleShadowDark : styles.capsuleShadowLight,
+          capsuleGlassStyle,
         ]}
       >
         <View

@@ -3,7 +3,6 @@ import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -216,7 +215,7 @@ export default function Register() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
       <AppBackground />
-      <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.safe} behavior="padding">
         <ScrollView contentContainerStyle={accountStyles.content} keyboardShouldPersistTaps="handled">
           <AccountHeader />
 

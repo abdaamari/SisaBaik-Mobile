@@ -289,7 +289,7 @@ export default function ProviderRewards() {
     <View style={{ flex: 1 }}>
     <Screen
       title={pick('Hadiah & Poin', 'Rewards & Points')}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: activeRows,
         renderItem: ({ item: row }) => {

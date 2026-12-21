@@ -193,7 +193,7 @@ function ProfileEditor() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]}>
       <AppBackground />
-      <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.safe} behavior="padding">
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.topBar}>
             <SpringPressable

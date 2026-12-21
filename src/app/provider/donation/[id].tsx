@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import ExpiryPicker from '@expo/ui/community/datetime-picker';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -17,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmSheet } from '@/components/confirm-sheet';
+import { ExpiryPicker } from '@/components/expiry-picker';
 import { Chip, PrimaryButton as Action, TextField } from '@/components/form';
 import { Freshness } from '@/components/freshness';
 import { HeroCard, HeroGlassStrip } from '@/components/hero-card';
@@ -426,9 +426,7 @@ export default function ProviderDonationDetail() {
             <ExpiryPicker
               value={editExpiry}
               minimumDate={new Date()}
-              mode="datetime"
-              presentation="inline"
-              onValueChange={(_, value) => setEditExpiry(value)}
+              onValueChange={setEditExpiry}
             />
           </View>
 
@@ -519,7 +517,7 @@ export default function ProviderDonationDetail() {
             void load();
             void refreshReviews.current?.();
           }}
-          tintColor={theme.primary}
+          tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card}
         />
       }
     >

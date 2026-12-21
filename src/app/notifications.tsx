@@ -161,7 +161,7 @@ export default function Notifications() {
     <Screen
       title={pick('Notifikasi', 'Notifications')}
       back
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: groupedRows,
         renderItem: ({ item }) => {

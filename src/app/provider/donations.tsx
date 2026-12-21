@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import ExpiryPicker from '@expo/ui/community/datetime-picker';
 import { searchFilter } from '@/lib/feature-rules';
 import { BrandMark } from '@/components/brand';
 import { ConfirmSheet } from '@/components/confirm-sheet';
+import { ExpiryPicker } from '@/components/expiry-picker';
 import { Freshness } from '@/components/freshness';
 import { Chip, SearchField, TextField } from '@/components/form';
 import { HorizontalScrollRow } from '@/components/horizontal-scroll-bar';
@@ -561,9 +561,7 @@ function DonationsList({ status }: { status?: string }) {
                 <ExpiryPicker
                   value={customExpiry}
                   minimumDate={new Date()}
-                  mode="datetime"
-                  presentation="inline"
-                  onValueChange={(_, value) => setCustomExpiry(value)}
+                  onValueChange={setCustomExpiry}
                 />
               ) : null}
             </Field>
@@ -964,7 +962,7 @@ function DonationsList({ status }: { status?: string }) {
       refreshControl={
         showForm
           ? undefined
-          : <RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />
+          : <RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />
       }
       list={
         showForm

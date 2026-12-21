@@ -244,7 +244,7 @@ export default function PartnerDonationDetail() {
             void load();
             void refreshReviews.current?.();
           }}
-          tintColor={theme.primary}
+          tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card}
         />
       }
     >

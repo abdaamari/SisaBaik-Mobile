@@ -221,7 +221,7 @@ export default function AdminRedemptions() {
         'Setujui atau batalkan permintaan penukaran poin penyedia.',
         'Approve or cancel provider point redemption requests.'
       )}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || error ? [] : data.rows,
         ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,

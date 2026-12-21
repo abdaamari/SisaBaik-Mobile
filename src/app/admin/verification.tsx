@@ -171,7 +171,7 @@ export default function AdminVerification() {
         'Periksa pendaftaran mitra sebelum mereka dapat mengklaim donasi.',
         'Review partner registrations before they can claim donations.'
       )}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || loadError ? [] : data.rows,
         ListFooterComponent: pending ? undefined : <Pagination page={page} total={data.total} onChange={setPage} />,

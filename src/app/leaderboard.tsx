@@ -926,7 +926,7 @@ export default function LeaderboardScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={refresh}
-            tintColor={theme.primary}
+            tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card}
           />
         }
       >
