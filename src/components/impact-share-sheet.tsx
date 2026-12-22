@@ -204,6 +204,8 @@ export function ImpactShareSheet({
       visible={visible}
       transparent
       animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.backdrop}>

@@ -54,7 +54,14 @@ export function PhotoLightbox({
   if (!uri) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.root}>
         <Pressable
           style={StyleSheet.absoluteFill}

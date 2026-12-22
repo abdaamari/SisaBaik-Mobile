@@ -343,6 +343,7 @@ export default function PartnerDonationDetail() {
         transparent
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setExpiryDetailOpen(false)}
       >
         <View style={styles.expiryBackdrop}>

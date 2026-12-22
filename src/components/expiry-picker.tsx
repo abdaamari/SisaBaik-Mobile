@@ -1,4 +1,4 @@
-import DateTimePicker from '@expo/ui/community/datetime-picker';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Platform, View } from 'react-native';
 
 /** Cross-platform date+time picker; Android has no combined datetime picker, so stack date & time. */

@@ -132,7 +132,7 @@ export function Reviews({
       <View style={styles.headerRow}>
         <View style={styles.titleGroup}>
           <Ionicons name="star" size={18} color={theme.soon} />
-          <Text style={[styles.title, { color: theme.text }]}>{pick('Ulasan donasi', 'Donation reviews')}</Text>
+          <Text numberOfLines={1} style={[styles.title, { color: theme.text }]}>{pick('Ulasan donasi', 'Donation reviews')}</Text>
         </View>
         {average ? (
           <View style={[styles.avgPill, { backgroundColor: theme.soonSoft }]}>
@@ -188,7 +188,7 @@ export function Reviews({
                           color={n <= review.rating ? theme.soon : theme.border}
                         />
                       ))}
-                      <Text style={[styles.dateText, { color: theme.textSecondary }]}>
+                      <Text numberOfLines={1} style={[styles.dateText, { color: theme.textSecondary }]}>
                         · {dateFormat.format(new Date(review.created_at))}
                       </Text>
                     </View>
@@ -259,9 +259,10 @@ export function Reviews({
 const styles = StyleSheet.create({
   card: { gap: 14 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  title: { fontFamily: jakartaFont('extrabold'), fontSize: 17, letterSpacing: -0.3 },
+  titleGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  title: { flexShrink: 1, fontFamily: jakartaFont('extrabold'), fontSize: 17, letterSpacing: -0.3 },
   avgPill: {
+    flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
@@ -281,7 +282,7 @@ const styles = StyleSheet.create({
   reviewHeadCopy: { flex: 1, gap: 2 },
   reviewerName: { fontFamily: jakartaFont('bold'), fontSize: 14.5 },
   starsRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  dateText: { fontFamily, fontSize: 12, marginLeft: 4 },
+  dateText: { flexShrink: 1, fontFamily, fontSize: 12, marginLeft: 4 },
   comment: { fontFamily, fontSize: 14, lineHeight: 20 },
 
   formBox: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 12 },

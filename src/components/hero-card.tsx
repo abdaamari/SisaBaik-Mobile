@@ -248,9 +248,7 @@ const styles = StyleSheet.create({
         shadowRadius: 12,
         shadowOffset: { width: 0, height: 5 },
       },
-      android: {
-        elevation: 3,
-      },
+      android: {},
       default: {
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 6px 16px rgba(6, 26, 74, 0.2)',
       },

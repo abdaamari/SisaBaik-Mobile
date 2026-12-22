@@ -822,6 +822,8 @@ function OrdersList({ status }: { status?: string }) {
       visible={celebration !== null}
       transparent
       animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={() => setCelebration(null)}
     >
       <View style={styles.celebrateBackdrop}>

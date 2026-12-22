@@ -656,6 +656,7 @@ export default function ProviderDonationDetail() {
         transparent
         animationType="fade"
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setExpiryDetailOpen(false)}
       >
         <View style={styles.passBackdrop}>

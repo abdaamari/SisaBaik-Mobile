@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -738,7 +739,13 @@ export default function Onboarding() {
         onMomentumScrollEnd={handleScrollEnd}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
         renderItem={({ item }) => (
-          <View style={[styles.slide, { width }]}>
+          <ScrollView
+            style={{ width }}
+            contentContainerStyle={styles.slide}
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            overScrollMode="never"
+          >
             <SlideArtwork id={item.id} />
 
             <View style={styles.copyBlock}>
@@ -755,7 +762,7 @@ export default function Onboarding() {
                 {item.body}
               </Text>
             </View>
-          </View>
+          </ScrollView>
         )}
       />
 
@@ -823,10 +830,11 @@ const styles = StyleSheet.create({
   },
 
   slide: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
+    paddingVertical: 12,
     gap: 24,
   },
 
