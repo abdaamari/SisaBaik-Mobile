@@ -7,6 +7,7 @@ import { Alert, Platform, StyleSheet, Text, View } from 'react-native';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { Coin3D } from './coin-3d';
 import { HeroCard, HeroGlassStrip } from './hero-card';
+import { RollingCounter } from './rolling-counter';
 import { VerifiedBadge } from './verified-badge';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -39,7 +40,7 @@ export function ProfileScreen() {
   const { profile, session, signOut } = useAuth();
   const { unreadCount } = useNotifications();
   const { preference, setPreference } = useThemePreference();
-  const { lang, setLang, pick } = useLanguage();
+  const { lang, locale, setLang, pick } = useLanguage();
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -181,9 +182,12 @@ export function ProfileScreen() {
                   <Text style={styles.heroStripLabel} numberOfLines={1}>
                     {pick('Saldo poin kebaikan', 'Goodness points balance')}
                   </Text>
-                  <Text style={styles.heroStripValue} numberOfLines={1}>
-                    {profile.points} {pick('poin', 'points')}
-                  </Text>
+                  <RollingCounter
+                    value={profile.points}
+                    locale={locale}
+                    suffix={pick(' poin', ' points')}
+                    style={styles.heroStripValue}
+                  />
                 </View>
               </View>
               <SpringPressable

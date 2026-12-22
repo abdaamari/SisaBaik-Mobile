@@ -3,7 +3,6 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Linking,
   Modal,
@@ -23,6 +22,7 @@ import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, Screen } from '@/components/screen';
 import { DonationDetailSkeleton } from '@/components/skeletons';
+import { SlideCommit } from '@/components/slide-commit';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
@@ -560,40 +560,15 @@ export default function PartnerDonationDetail() {
       {/* Actions */}
       <View style={styles.actionsGroup}>
         {donation.status === 'available' ? (
-          <SpringPressable
-            disabled={busy || !claimable}
-            scaleTo={0.96}
-            haptic="impact"
-            onPress={() => setConfirmingClaim(true)}
-            accessibilityRole="button"
-            style={[
-              styles.primaryAction,
-              {
-                backgroundColor: claimable ? theme.primary : theme.muted,
-                opacity: busy ? 0.6 : 1,
-              },
-            ]}
-          >
-            {busy ? (
-              <ActivityIndicator color={theme.primaryForeground} size="small" />
-            ) : (
-              <>
-                <Ionicons
-                  name="bag-check-outline"
-                  size={19}
-                  color={claimable ? theme.primaryForeground : theme.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.primaryActionText,
-                    { color: claimable ? theme.primaryForeground : theme.textSecondary },
-                  ]}
-                >
-                  {pick('Klaim donasi', 'Claim donation')}
-                </Text>
-              </>
-            )}
-          </SpringPressable>
+          <SlideCommit
+            label={pick('Geser untuk klaim donasi', 'Slide to claim donation')}
+            loadingLabel={pick('Mengklaim...', 'Claiming...')}
+            icon="bag-check-outline"
+            tone="primary"
+            loading={busy}
+            disabled={!claimable}
+            onCommit={() => setConfirmingClaim(true)}
+          />
         ) : null}
 
         {!canClaimDonation(donation.status, donation.expiry_time, true, now) ? (
@@ -641,7 +616,8 @@ export default function PartnerDonationDetail() {
             ),
           },
         ]}
-        confirmLabel={pick('Ya, klaim sekarang', 'Yes, claim now')}
+        confirmLabel={pick('Geser untuk klaim sekarang', 'Slide to claim now')}
+        confirmMode="slide"
         loading={busy}
         onConfirm={claim}
         onClose={() => setConfirmingClaim(false)}

@@ -112,6 +112,8 @@ export function HeroGlassStrip({
   const sheenGradId = `glassSheen_${uid}`;
   const rimGradId = `glassRim_${uid}`;
 
+  const isAndroid = Platform.OS === 'android';
+
   return (
     <View
       style={[
@@ -119,7 +121,12 @@ export function HeroGlassStrip({
         {
           borderColor: isDark
             ? 'rgba(196, 224, 255, 0.28)'
-            : 'rgba(255, 255, 255, 0.46)',
+            : 'rgba(255, 255, 255, 0.42)',
+        },
+        isAndroid && {
+          backgroundColor: isDark
+            ? 'rgba(255, 255, 255, 0.12)'
+            : 'rgba(255, 255, 255, 0.18)',
         },
         Platform.OS === 'web' && !liquidGlass ? styles.glassWebBlur : null,
         style,
@@ -139,55 +146,69 @@ export function HeroGlassStrip({
         />
       ) : null}
 
-      {/* Luminous frosted-crystal gradient + diagonal glass sheen */}
-      <Svg
-        pointerEvents="none"
-        width="100%"
-        height="100%"
-        viewBox="0 0 320 64"
-        preserveAspectRatio="none"
-        style={StyleSheet.absoluteFill}
-      >
-        <Defs>
-          <LinearGradient id={fillGradId} x1="0" y1="0" x2="0" y2="1">
-            <Stop
-              offset="0%"
-              stopColor="#FFFFFF"
-              stopOpacity={liquidGlass ? (isDark ? 0.14 : 0.22) : isDark ? 0.18 : 0.28}
-            />
-            <Stop
-              offset="48%"
-              stopColor="#E8F2FF"
-              stopOpacity={liquidGlass ? (isDark ? 0.06 : 0.1) : isDark ? 0.09 : 0.14}
-            />
-            <Stop
-              offset="100%"
-              stopColor="#B8D8FF"
-              stopOpacity={liquidGlass ? (isDark ? 0.08 : 0.12) : isDark ? 0.12 : 0.18}
-            />
-          </LinearGradient>
-          <LinearGradient id={sheenGradId} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={isDark ? 0.24 : 0.34} />
-            <Stop offset="45%" stopColor="#FFFFFF" stopOpacity={0.05} />
-            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
-          </LinearGradient>
-          <LinearGradient id={rimGradId} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.05} />
-            <Stop offset="25%" stopColor="#FFFFFF" stopOpacity={0.78} />
-            <Stop offset="75%" stopColor="#FFFFFF" stopOpacity={0.65} />
-            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.05} />
-          </LinearGradient>
-        </Defs>
-
-        <Rect x={0} y={0} width={320} height={64} fill={`url(#${fillGradId})`} />
-        {/* Soft upper-left curved glass reflection */}
-        <Path
-          d="M0 0 H215 C175 26, 98 38, 0 42 Z"
-          fill={`url(#${sheenGradId})`}
+      {isAndroid ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.androidTopRim,
+            {
+              backgroundColor: isDark
+                ? 'rgba(255, 255, 255, 0.28)'
+                : 'rgba(255, 255, 255, 0.46)',
+            },
+          ]}
         />
-        {/* Crisp top specular edge */}
-        <Rect x={0} y={0} width={320} height={1.4} fill={`url(#${rimGradId})`} />
-      </Svg>
+      ) : (
+        /* Luminous frosted-crystal gradient + diagonal glass sheen */
+        <Svg
+          pointerEvents="none"
+          width="100%"
+          height="100%"
+          viewBox="0 0 320 64"
+          preserveAspectRatio="none"
+          style={StyleSheet.absoluteFill}
+        >
+          <Defs>
+            <LinearGradient id={fillGradId} x1="0" y1="0" x2="0" y2="1">
+              <Stop
+                offset="0%"
+                stopColor="#FFFFFF"
+                stopOpacity={liquidGlass ? (isDark ? 0.14 : 0.22) : isDark ? 0.18 : 0.28}
+              />
+              <Stop
+                offset="48%"
+                stopColor="#E8F2FF"
+                stopOpacity={liquidGlass ? (isDark ? 0.06 : 0.1) : isDark ? 0.09 : 0.14}
+              />
+              <Stop
+                offset="100%"
+                stopColor="#B8D8FF"
+                stopOpacity={liquidGlass ? (isDark ? 0.08 : 0.12) : isDark ? 0.12 : 0.18}
+              />
+            </LinearGradient>
+            <LinearGradient id={sheenGradId} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={isDark ? 0.24 : 0.34} />
+              <Stop offset="45%" stopColor="#FFFFFF" stopOpacity={0.05} />
+              <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0} />
+            </LinearGradient>
+            <LinearGradient id={rimGradId} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={0.05} />
+              <Stop offset="25%" stopColor="#FFFFFF" stopOpacity={0.78} />
+              <Stop offset="75%" stopColor="#FFFFFF" stopOpacity={0.65} />
+              <Stop offset="100%" stopColor="#FFFFFF" stopOpacity={0.05} />
+            </LinearGradient>
+          </Defs>
+
+          <Rect x={0} y={0} width={320} height={64} fill={`url(#${fillGradId})`} />
+          {/* Soft upper-left curved glass reflection */}
+          <Path
+            d="M0 0 H215 C175 26, 98 38, 0 42 Z"
+            fill={`url(#${sheenGradId})`}
+          />
+          {/* Crisp top specular edge */}
+          <Rect x={0} y={0} width={320} height={1.4} fill={`url(#${rimGradId})`} />
+        </Svg>
+      )}
 
       <View style={[styles.glassInner, contentStyle]}>{children}</View>
     </View>
@@ -253,6 +274,13 @@ const styles = StyleSheet.create({
         boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 6px 16px rgba(6, 26, 74, 0.2)',
       },
     }),
+  },
+  androidTopRim: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: 1,
   },
   glassWebBlur: {
     backdropFilter: 'blur(18px) saturate(160%)',

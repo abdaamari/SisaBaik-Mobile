@@ -15,6 +15,7 @@ import { jakartaFont } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { hapticImpact, hapticWarning } from '@/lib/haptics';
 import { useLanguage } from '@/lib/i18n';
+import { SlideCommit } from './slide-commit';
 import { SpringPressable } from './spring-pressable';
 
 export type ConfirmSheetTone = 'primary' | 'danger' | 'warning' | 'success';
@@ -34,6 +35,7 @@ export type ConfirmSheetProps = {
   confirmLabel: string;
   cancelLabel?: string;
   confirmDisabled?: boolean;
+  confirmMode?: 'button' | 'slide';
   loading?: boolean;
   children?: ReactNode;
   onConfirm: () => void;
@@ -50,6 +52,7 @@ export function ConfirmSheet({
   confirmLabel,
   cancelLabel,
   confirmDisabled = false,
+  confirmMode = 'button',
   loading = false,
   children,
   onConfirm,
@@ -151,30 +154,41 @@ export function ConfirmSheet({
           {children}
 
           <View style={styles.actions}>
-            <SpringPressable
-              disabled={loading || confirmDisabled}
-              scaleTo={0.965}
-              haptic={false}
-              onPress={() => {
-                if (tone === 'danger') hapticWarning();
-                else hapticImpact();
-                onConfirm();
-              }}
-              accessibilityRole="button"
-              style={[
-                styles.confirmBtn,
-                {
-                  backgroundColor: palette.buttonBg,
-                  opacity: loading || confirmDisabled ? 0.5 : 1,
-                },
-              ]}
-            >
-              {loading ? (
-                <ActivityIndicator color={palette.buttonInk} size="small" />
-              ) : (
-                <Text style={[styles.confirmText, { color: palette.buttonInk }]}>{confirmLabel}</Text>
-              )}
-            </SpringPressable>
+            {confirmMode === 'slide' ? (
+              <SlideCommit
+                label={confirmLabel}
+                icon={icon}
+                tone={tone === 'success' ? 'fresh' : 'primary'}
+                loading={loading}
+                disabled={confirmDisabled}
+                onCommit={onConfirm}
+              />
+            ) : (
+              <SpringPressable
+                disabled={loading || confirmDisabled}
+                scaleTo={0.965}
+                haptic={false}
+                onPress={() => {
+                  if (tone === 'danger') hapticWarning();
+                  else hapticImpact();
+                  onConfirm();
+                }}
+                accessibilityRole="button"
+                style={[
+                  styles.confirmBtn,
+                  {
+                    backgroundColor: palette.buttonBg,
+                    opacity: loading || confirmDisabled ? 0.5 : 1,
+                  },
+                ]}
+              >
+                {loading ? (
+                  <ActivityIndicator color={palette.buttonInk} size="small" />
+                ) : (
+                  <Text style={[styles.confirmText, { color: palette.buttonInk }]}>{confirmLabel}</Text>
+                )}
+              </SpringPressable>
+            )}
 
             <SpringPressable
               disabled={loading}

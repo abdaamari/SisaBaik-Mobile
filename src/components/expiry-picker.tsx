@@ -1,7 +1,13 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
-import { Platform, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-/** Cross-platform date+time picker; Android has no combined datetime picker, so stack date & time. */
+import { useLanguage } from '@/lib/i18n';
+import { TimeWheel } from './time-wheel';
+
+/**
+ * Cross-platform date + TimeWheel expiry picker (iOS & Android).
+ * Uses native date selector paired with the lightweight SisaBaik TimeWheel.
+ */
 export function ExpiryPicker({
   value,
   minimumDate,
@@ -11,19 +17,10 @@ export function ExpiryPicker({
   minimumDate?: Date;
   onValueChange: (value: Date) => void;
 }) {
-  if (Platform.OS !== 'android') {
-    return (
-      <DateTimePicker
-        value={value}
-        minimumDate={minimumDate}
-        mode="datetime"
-        presentation="inline"
-        onValueChange={(_, next) => onValueChange(next)}
-      />
-    );
-  }
+  const { pick } = useLanguage();
+
   return (
-    <View>
+    <View style={styles.wrap}>
       <DateTimePicker
         value={value}
         minimumDate={minimumDate}
@@ -31,20 +28,33 @@ export function ExpiryPicker({
         presentation="inline"
         onValueChange={(_, next) =>
           onValueChange(
-            new Date(next.getFullYear(), next.getMonth(), next.getDate(), value.getHours(), value.getMinutes())
+            new Date(
+              next.getFullYear(),
+              next.getMonth(),
+              next.getDate(),
+              value.getHours(),
+              value.getMinutes()
+            )
           )
         }
       />
-      <DateTimePicker
-        value={value}
-        mode="time"
-        presentation="inline"
-        onValueChange={(_, next) =>
+      <TimeWheel
+        hours={value.getHours()}
+        minutes={value.getMinutes()}
+        minuteStep={5}
+        label={pick('Waktu batas konsumsi (WIB)', 'Best-before time')}
+        onChange={(h, m) =>
           onValueChange(
-            new Date(value.getFullYear(), value.getMonth(), value.getDate(), next.getHours(), next.getMinutes())
+            new Date(value.getFullYear(), value.getMonth(), value.getDate(), h, m)
           )
         }
       />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrap: {
+    gap: 10,
+  },
+});

@@ -9,8 +9,8 @@ import { useAuth } from '@/lib/auth';
 import { useLanguage } from '@/lib/i18n';
 import { supabase } from '@/lib/supabase';
 import { PrimaryButton, TextField } from './form';
+import { PeekRating } from './peek-rating';
 import { Card } from './screen';
-import { SpringPressable } from './spring-pressable';
 import { useToast } from './toast';
 
 type Review = {
@@ -208,36 +208,7 @@ export function Reviews({
           <Text style={[styles.formTitle, { color: theme.text }]}>
             {pick('Beri penilaian Anda', 'Rate this donation')}
           </Text>
-          <View style={styles.pickerRow}>
-            {[1, 2, 3, 4, 5].map(value => {
-              const active = value <= rating;
-              return (
-                <SpringPressable
-                  key={value}
-                  accessibilityRole="button"
-                  accessibilityLabel={pick(`${value} bintang`, `${value} ${value === 1 ? 'star' : 'stars'}`)}
-                  accessibilityState={{ selected: rating === value }}
-                  scaleTo={0.88}
-                  onPress={() => setRating(value)}
-                  style={[
-                    styles.starBtn,
-                    { backgroundColor: active ? theme.soonSoft : theme.muted },
-                  ]}
-                >
-                  <Ionicons
-                    name={active ? 'star' : 'star-outline'}
-                    size={24}
-                    color={active ? theme.soon : theme.textSecondary}
-                  />
-                </SpringPressable>
-              );
-            })}
-          </View>
-          {rating > 0 ? (
-            <Text style={[styles.ratingHint, { color: theme.soonInk }]}>
-              {ratingLabels[rating]}
-            </Text>
-          ) : null}
+          <PeekRating value={rating} onChange={setRating} labels={ratingLabels} />
           <TextField
             label={pick('Komentar (opsional)', 'Comment (optional)')}
             value={comment}

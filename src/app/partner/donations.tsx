@@ -666,7 +666,8 @@ export default function PartnerDonations() {
               ]
             : undefined
         }
-        confirmLabel={pick('Ya, klaim donasi', 'Yes, claim donation')}
+        confirmLabel={pick('Geser untuk klaim donasi', 'Slide to claim donation')}
+        confirmMode="slide"
         cancelLabel={pick('Batal', 'Cancel')}
         loading={claimingId !== null}
         onConfirm={() => {

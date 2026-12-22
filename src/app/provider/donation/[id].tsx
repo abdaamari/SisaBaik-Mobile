@@ -26,6 +26,7 @@ import { PickupMap } from '@/components/pickup-map';
 import { Reviews } from '@/components/reviews';
 import { Card, Screen } from '@/components/screen';
 import { DonationDetailSkeleton } from '@/components/skeletons';
+import { SlideCommit } from '@/components/slide-commit';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, Spacing, Theme, type ThemeColor } from '@/constants/theme';
@@ -445,28 +446,14 @@ export default function ProviderDonationDetail() {
             multiline
           />
 
-          <SpringPressable
-            onPress={saveEdit}
-            disabled={savingEdit}
-            scaleTo={0.96}
-            haptic="impact"
-            accessibilityRole="button"
-            style={[
-              styles.primaryAction,
-              { backgroundColor: theme.primary, opacity: savingEdit ? 0.6 : 1 },
-            ]}
-          >
-            {savingEdit ? (
-              <ActivityIndicator color={theme.primaryForeground} size="small" />
-            ) : (
-              <>
-                <Ionicons name="checkmark-circle-outline" size={19} color={theme.primaryForeground} />
-                <Text style={[styles.primaryActionText, { color: theme.primaryForeground }]}>
-                  {pick('Simpan perubahan', 'Save changes')}
-                </Text>
-              </>
-            )}
-          </SpringPressable>
+          <SlideCommit
+            label={pick('Geser untuk simpan perubahan', 'Slide to save changes')}
+            loadingLabel={pick('Menyimpan perubahan...', 'Saving changes...')}
+            icon="checkmark-circle-outline"
+            tone="primary"
+            loading={savingEdit}
+            onCommit={saveEdit}
+          />
         </Card>
       </Screen>
     );

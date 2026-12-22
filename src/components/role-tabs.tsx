@@ -446,12 +446,12 @@ export function renderFloatingTabBar(props: BottomTabBarProps) {
 
 export function useTabOptions() {
   const theme = useTheme();
-  const reducedMotion = useReducedMotion();
 
   return {
-    animation: reducedMotion ? ('none' as const) : ('fade' as const),
+    animation: 'none' as const,
     headerShown: false,
     tabBarHideOnKeyboard: true,
+    freezeOnBlur: false,
     tabBarActiveTintColor: theme.primary,
     tabBarInactiveTintColor: theme.textSecondary,
   };

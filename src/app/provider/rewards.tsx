@@ -16,6 +16,7 @@ import { ConfettiBurst } from '@/components/confetti-burst';
 import { ConfirmSheet } from '@/components/confirm-sheet';
 import { HeroCard, HeroGlassStrip } from '@/components/hero-card';
 import { Pagination } from '@/components/pagination';
+import { RollingCounter } from '@/components/rolling-counter';
 import { Card, Screen } from '@/components/screen';
 import { RewardsSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -556,7 +557,7 @@ export default function ProviderRewards() {
               <View style={styles.walletPointsRow}>
                 <Coin3D size={38} interactive />
                 <View style={styles.walletPointsNumbers}>
-                  <Text style={styles.walletPoints}>{points.toLocaleString(locale)}</Text>
+                  <RollingCounter value={points} locale={locale} style={styles.walletPoints} />
                   <Text style={styles.walletUnit}>{pick('poin', 'pts')}</Text>
                 </View>
               </View>

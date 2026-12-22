@@ -29,6 +29,7 @@ import Svg, {
 
 import { ConfettiBurst } from '@/components/confetti-burst';
 import { ImpactShareSheet } from '@/components/impact-share-sheet';
+import { RollingCounter } from '@/components/rolling-counter';
 import { Card, Screen } from '@/components/screen';
 import { LeaderboardSkeleton } from '@/components/skeletons';
 import { SpringPressable } from '@/components/spring-pressable';
@@ -805,7 +806,7 @@ const PodiumColumn = memo(function PodiumColumn({
 
 export default function LeaderboardScreen() {
   const { session, profile, status } = useAuth();
-  const { pick } = useLanguage();
+  const { locale, pick } = useLanguage();
   const theme = useTheme();
   const isDark = useColorScheme() === 'dark';
   const userId = session?.user.id;
@@ -1049,9 +1050,12 @@ export default function LeaderboardScreen() {
 
                   <View style={styles.podiumTotalPill}>
                     <Ionicons name="leaf" size={12} color="#86EFAC" />
-                    <Text style={styles.podiumTotalText}>
-                      {totalPortions} {portionUnitLabel}
-                    </Text>
+                    <RollingCounter
+                      value={totalPortions}
+                      locale={locale}
+                      suffix={` ${portionUnitLabel}`}
+                      style={styles.podiumTotalText}
+                    />
                   </View>
                 </View>
 

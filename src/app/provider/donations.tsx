@@ -28,6 +28,7 @@ import {
 
 import { fontFamily, jakartaFont, Spacing, type ThemeColor } from '@/constants/theme';
 import { Card, cardStyles, ListSkeleton, Screen } from '@/components/screen';
+import { SlideCommit } from '@/components/slide-commit';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import {
@@ -693,28 +694,15 @@ function DonationsList({ status }: { status?: string }) {
             </Field>
           </Card>
 
-          <SpringPressable
-            onPress={handleCreate}
-            disabled={submitting || pickingPhoto}
-            scaleTo={0.96}
-            haptic="impact"
-            accessibilityRole="button"
-            style={[
-              styles.primaryButton,
-              { backgroundColor: theme.primary, opacity: submitting ? 0.5 : 1 },
-            ]}
-          >
-            {submitting ? (
-              <ActivityIndicator color={theme.primaryForeground} />
-            ) : (
-              <>
-                <Ionicons name="checkmark-circle-outline" size={20} color={theme.primaryForeground} />
-                <Text style={[styles.primaryLabel, { color: theme.primaryForeground }]}>
-                  {pick('Simpan donasi', 'Save donation')}
-                </Text>
-              </>
-            )}
-          </SpringPressable>
+          <SlideCommit
+            label={pick('Geser untuk simpan donasi', 'Slide to save donation')}
+            loadingLabel={pick('Menyimpan donasi...', 'Saving donation...')}
+            icon="checkmark-circle-outline"
+            tone="primary"
+            loading={submitting}
+            disabled={pickingPhoto}
+            onCommit={handleCreate}
+          />
         </View>
       ) : null}
 

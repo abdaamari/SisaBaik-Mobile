@@ -37,11 +37,17 @@ import { statusLabel, unitLabel, useLanguage, type Language } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { BrandMark } from "./brand";
 import { Coin3D } from "./coin-3d";
+import {
+  buildSevenDayTrend,
+  EcoTrendChart,
+  type DailyTrendPoint,
+} from "./eco-trend-chart";
 import { Freshness } from "./freshness";
 import { HeroCard, HeroGlassStrip } from "./hero-card";
 import { HorizontalScrollIndicator } from "./horizontal-scroll-bar";
 import { ImpactShareSheet } from "./impact-share-sheet";
 import { JellySticker } from "./jelly-sticker";
+import { RollingCounter } from "./rolling-counter";
 import { Screen } from "./screen";
 import { StatsGridSkeleton } from "./skeletons";
 import { VerifiedBadge } from "./verified-badge";
@@ -383,7 +389,7 @@ export function Dashboard() {
   const router = useRouter();
   const now = useNow(60_000);
   const { profile, session } = useAuth();
-  const { lang, pick } = useLanguage();
+  const { lang, locale, pick } = useLanguage();
   const role = profile?.role;
   const userId = session?.user.id;
   const carouselScrollX = useSharedValue(0);
@@ -410,6 +416,7 @@ export function Dashboard() {
             stats: [] as StatItem[],
             recent: [] as RecentDonation[],
             savedUnits: 0,
+            dailyTrend: [] as DailyTrendPoint[],
           };
         }
 
@@ -637,31 +644,52 @@ export function Dashboard() {
           if (role === "partner") {
             const res = await supabase
               .from("orders")
-              .select("donations!inner(quantity)")
+              .select("completed_at, donations!inner(quantity)")
               .eq("partner_id", userId)
               .eq("status", "completed")
               .abortSignal(signal);
-            if (res.error || !res.data) return 0;
-            return (
-              res.data as unknown as {
-                donations: { quantity: number } | null;
-              }[]
-            ).reduce((sum, row) => sum + (row.donations?.quantity ?? 0), 0);
+            if (res.error || !res.data) {
+              return { savedUnits: 0, dailyTrend: buildSevenDayTrend([], locale) };
+            }
+            const rows = res.data as unknown as {
+              completed_at: string | null;
+              donations: { quantity: number } | null;
+            }[];
+            const savedUnits = rows.reduce(
+              (sum, row) => sum + (row.donations?.quantity ?? 0),
+              0,
+            );
+            const dailyTrend = buildSevenDayTrend(
+              rows.map((row) => ({
+                timestamp: row.completed_at,
+                portions: row.donations?.quantity ?? 0,
+              })),
+              locale,
+            );
+            return { savedUnits, dailyTrend };
           }
           let q = supabase
             .from("donations")
-            .select("quantity")
+            .select("quantity, updated_at")
             .eq("status", "delivered");
           if (role === "provider") q = q.eq("provider_id", userId);
           const res = await q.abortSignal(signal);
-          if (res.error || !res.data) return 0;
-          return (res.data as { quantity: number }[]).reduce(
-            (sum, row) => sum + (row.quantity ?? 0),
-            0,
+          if (res.error || !res.data) {
+            return { savedUnits: 0, dailyTrend: buildSevenDayTrend([], locale) };
+          }
+          const rows = res.data as { quantity: number; updated_at: string | null }[];
+          const savedUnits = rows.reduce((sum, row) => sum + (row.quantity ?? 0), 0);
+          const dailyTrend = buildSevenDayTrend(
+            rows.map((row) => ({
+              timestamp: row.updated_at,
+              portions: row.quantity ?? 0,
+            })),
+            locale,
           );
+          return { savedUnits, dailyTrend };
         })();
 
-        const [counts, result, savedUnits] = await Promise.all([
+        const [counts, result, impact] = await Promise.all([
           statsPromise,
           query.abortSignal(signal),
           impactPromise,
@@ -670,12 +698,18 @@ export function Dashboard() {
         return {
           stats: counts,
           recent: result.data as RecentDonation[],
-          savedUnits,
+          savedUnits: impact.savedUnits,
+          dailyTrend: impact.dailyTrend,
         };
       },
-      [role, userId],
+      [role, userId, locale],
     ),
-    { stats: [] as StatItem[], recent: [] as RecentDonation[], savedUnits: 0 },
+    {
+      stats: [] as StatItem[],
+      recent: [] as RecentDonation[],
+      savedUnits: 0,
+      dailyTrend: [] as DailyTrendPoint[],
+    },
   );
 
   if (!profile) return null;
@@ -982,9 +1016,12 @@ export function Dashboard() {
                   <Text style={styles.heroMetricLabel} numberOfLines={1}>
                     {pick("Poin kebaikan Anda", "Your goodness points")}
                   </Text>
-                  <Text style={styles.heroMetricValue} numberOfLines={1}>
-                    {profile.points} {pick("poin", "points")}
-                  </Text>
+                  <RollingCounter
+                    value={profile.points}
+                    locale={locale}
+                    suffix={pick(" poin", " points")}
+                    style={styles.heroMetricValue}
+                  />
                 </View>
               </View>
               <ScalePressable
@@ -1448,6 +1485,11 @@ export function Dashboard() {
             </View>
           </View>
 
+          <EcoTrendChart
+            points={data.dailyTrend}
+            loading={loading && !refreshing}
+          />
+
           <View
             style={[
               styles.impactLeaderboardBar,
@@ -1538,12 +1580,11 @@ export function Dashboard() {
                       <Ionicons name={item.icon} size={15} color={tone.ink} />
                     )}
                   </View>
-                  <Text
+                  <RollingCounter
+                    value={item.value}
+                    locale={locale}
                     style={[styles.statCellValue, { color: theme.text }]}
-                    numberOfLines={1}
-                  >
-                    {item.value}
-                  </Text>
+                  />
                   <Text
                     style={[
                       styles.statCellLabel,

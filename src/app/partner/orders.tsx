@@ -24,6 +24,7 @@ import { ImpactShareSheet, type ImpactShareData } from '@/components/impact-shar
 import { Pagination } from '@/components/pagination';
 import { Card, Screen } from '@/components/screen';
 import { OrderListSkeleton } from '@/components/skeletons';
+import { SlideCommit } from '@/components/slide-commit';
 import { SpringPressable } from '@/components/spring-pressable';
 import { useToast } from '@/components/toast';
 import { fontFamily, jakartaFont, type ThemeColor } from '@/constants/theme';
@@ -545,51 +546,35 @@ function OrdersList({ status }: { status?: string }) {
               {/* Contextual Actions */}
               {isActive ? (
                 <View style={styles.actionsStack}>
+                  <SlideCommit
+                    label={
+                      order.status === 'pending'
+                        ? pick('Geser untuk jemput makanan', 'Slide to start pickup')
+                        : pick('Geser untuk tandai selesai', 'Slide to mark completed')
+                    }
+                    loadingLabel={pick('Memproses...', 'Processing...')}
+                    icon={order.status === 'pending' ? 'navigate-outline' : 'checkmark-done-outline'}
+                    tone={order.status === 'pending' ? 'primary' : 'fresh'}
+                    loading={busy}
+                    onCommit={() => {
+                      setPickupCodeInput('');
+                      setPickupCodeError(null);
+                      setPendingAction({
+                        order,
+                        next: order.status === 'pending' ? 'in_transit' : 'completed',
+                      });
+                    }}
+                  />
+
                   <View style={styles.actionsRow}>
                     <SpringPressable
-                      disabled={busy}
-                      scaleTo={0.96}
-                      haptic="impact"
-                      onPress={() => {
-                        setPickupCodeInput('');
-                        setPickupCodeError(null);
-                        setPendingAction({
-                          order,
-                          next: order.status === 'pending' ? 'in_transit' : 'completed',
-                        });
-                      }}
-                      accessibilityRole="button"
-                      style={[
-                        styles.primaryBtn,
-                        { backgroundColor: theme.primary, opacity: busy ? 0.6 : 1 },
-                      ]}
-                    >
-                      {busy ? (
-                        <ActivityIndicator color={theme.primaryForeground} size="small" />
-                      ) : (
-                        <>
-                          <Ionicons
-                            name={order.status === 'pending' ? 'navigate-outline' : 'checkmark-done-outline'}
-                            size={16}
-                            color={theme.primaryForeground}
-                          />
-                          <Text style={[styles.btnLabel, { color: theme.primaryForeground }]}>
-                            {order.status === 'pending'
-                              ? pick('Mulai jemput', 'Start pickup')
-                              : pick('Tandai selesai', 'Mark completed')}
-                          </Text>
-                        </>
-                      )}
-                    </SpringPressable>
-
-                    <SpringPressable
                       disabled={busy || chatId === order.donation_id}
-                      scaleTo={0.94}
+                      scaleTo={0.95}
                       onPress={() => void openChat(order.donation_id)}
                       accessibilityRole="button"
                       accessibilityLabel={pick('Chat penyedia', 'Chat provider')}
                       style={[
-                        styles.chatIconBtn,
+                        styles.secondaryActionBtn,
                         {
                           backgroundColor: theme.secondary,
                           opacity: busy || chatId === order.donation_id ? 0.5 : 1,
@@ -599,7 +584,12 @@ function OrdersList({ status }: { status?: string }) {
                       {chatId === order.donation_id ? (
                         <ActivityIndicator color={theme.primary} size="small" />
                       ) : (
-                        <Ionicons name="chatbubble-ellipses-outline" size={18} color={theme.primary} />
+                        <>
+                          <Ionicons name="chatbubble-ellipses-outline" size={16} color={theme.primary} />
+                          <Text style={[styles.btnLabel, { color: theme.primary }]}>
+                            {pick('Chat penyedia', 'Chat provider')}
+                          </Text>
+                        </>
                       )}
                     </SpringPressable>
 
@@ -746,9 +736,10 @@ function OrdersList({ status }: { status?: string }) {
           pendingAction?.next === 'cancelled'
             ? pick('Ya, batalkan pesanan', 'Yes, cancel order')
             : pendingAction?.next === 'completed'
-              ? pick('Ya, tandai selesai', 'Yes, mark completed')
-              : pick('Ya, mulai penjemputan', 'Yes, start pickup')
+              ? pick('Geser untuk selesaikan', 'Slide to complete')
+              : pick('Geser untuk mulai jemput', 'Slide to start pickup')
         }
+        confirmMode={pendingAction?.next === 'cancelled' ? 'button' : 'slide'}
         cancelLabel={
           pendingAction?.next === 'cancelled'
             ? pick('Kembali, jangan batalkan', 'Go back, keep order')
@@ -1022,6 +1013,16 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  secondaryActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 13,
   },
   dangerBtn: {
     flex: 0.9,

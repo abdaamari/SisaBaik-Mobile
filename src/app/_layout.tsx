@@ -34,7 +34,9 @@ function RootNavigator() {
             <Stack
               screenOptions={{
                 headerShown: false,
-                animation: reducedMotion ? 'none' : 'default',
+                animation: reducedMotion ? 'none' : 'fade_from_bottom',
+                animationDuration: 200,
+                gestureEnabled: true,
                 contentStyle: { backgroundColor: Colors[isDark ? 'dark' : 'light'].background },
               }}
             />
