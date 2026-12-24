@@ -936,17 +936,6 @@ function DonationsList({ status }: { status?: string }) {
   return (
     <Screen
       title={showForm ? pick('Buat donasi', 'Create donation') : pick('Donasi saya', 'My donations')}
-      description={
-        showForm
-          ? pick(
-              'Lengkapi detail makanan yang ingin Anda bagikan.',
-              'Fill in the details of the food you want to share.'
-            )
-          : pick(
-              'Kelola stok makanan yang Anda bagikan beserta statusnya.',
-              'Manage the food surplus you share and track its status.'
-            )
-      }
       refreshControl={
         showForm
           ? undefined

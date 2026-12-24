@@ -175,10 +175,6 @@ function DonationsList({ status }: { status?: string }) {
     <Screen
       back
       title={pick('Donasi', 'Donations')}
-      description={pick(
-        'Pantau semua donasi yang masuk ke platform SisaBaik.',
-        'Monitor all donations submitted to SisaBaik.'
-      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || loadError ? [] : data.rows,
@@ -193,7 +189,11 @@ function DonationsList({ status }: { status?: string }) {
                     scaleTo={0.985}
                     accessibilityRole="link"
                     accessibilityLabel={pick(`Buka foto ${row.food_name}`, `Open photo of ${row.food_name}`)}
-                    onPress={() => Linking.openURL(row.image_url!)}
+                    onPress={() => {
+                      if (row.image_url && /^https:\/\//i.test(row.image_url)) {
+                        void Linking.openURL(row.image_url);
+                      }
+                    }}
                   >
                     <Image source={row.image_url} cachePolicy="memory-disk" contentFit="cover" style={styles.thumb} />
                   </SpringPressable>
@@ -238,7 +238,11 @@ function DonationsList({ status }: { status?: string }) {
                   <SpringPressable
                     scaleTo={0.94}
                     accessibilityRole="link"
-                    onPress={() => Linking.openURL(row.image_url!)}
+                    onPress={() => {
+                      if (row.image_url && /^https:\/\//i.test(row.image_url)) {
+                        void Linking.openURL(row.image_url);
+                      }
+                    }}
                   >
                     <Text style={[styles.photoLink, { color: theme.primary }]}>
                       {pick('Lihat foto', 'View photo')}

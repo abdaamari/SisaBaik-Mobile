@@ -177,10 +177,6 @@ function OrdersList({ status }: { status?: string }) {
     <Screen
       back
       title={pick('Pesanan', 'Orders')}
-      description={pick(
-        'Pantau seluruh pesanan penjemputan dan penyaluran.',
-        'Monitor all pickup and distribution orders.'
-      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || loadError ? [] : data.rows,

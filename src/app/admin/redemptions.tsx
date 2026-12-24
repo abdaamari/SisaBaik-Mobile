@@ -217,10 +217,6 @@ export default function AdminRedemptions() {
     <Screen
       back
       title={pick('Penukaran hadiah', 'Reward redemptions')}
-      description={pick(
-        'Setujui atau batalkan permintaan penukaran poin penyedia.',
-        'Approve or cancel provider point redemption requests.'
-      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: pending || error ? [] : data.rows,

@@ -430,17 +430,6 @@ export default function AdminRewards() {
             : pick('Tambah hadiah', 'Add reward')
           : pick('Kelola hadiah', 'Manage rewards')
       }
-      description={
-        formOpen
-          ? pick(
-              'Lengkapi detail hadiah yang dapat ditukarkan dengan poin.',
-              'Complete the details for a reward redeemable with points.'
-            )
-          : pick(
-              'Tambah, ubah, atau nonaktifkan hadiah katalog.',
-              'Add, edit, or deactivate catalog rewards.'
-            )
-      }
       refreshControl={
         formOpen
           ? undefined

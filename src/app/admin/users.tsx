@@ -312,10 +312,6 @@ function UsersList({ params }: { params: { role?: string; verified?: string } })
   return (
     <Screen
       title={pick('Pengguna', 'Users')}
-      description={pick(
-        'Pantau akun penyedia, mitra penyalur, dan status verifikasinya.',
-        'Monitor food providers, distribution partners, and their verification status.'
-      )}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={theme.primary} colors={[theme.primary]} progressBackgroundColor={theme.card} />}
       list={{
         data: visible,
